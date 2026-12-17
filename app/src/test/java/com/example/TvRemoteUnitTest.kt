@@ -60,8 +60,9 @@ class TvRemoteUnitTest {
     }
 
     @Test
-    fun toolsUnlocked_onlyDuringPreviewOrAdFree() {
-        assertFalse(RemoteUiState().areToolsUnlocked)
+    fun toolsUnlocked_alwaysWhenLockDisabled() {
+        // Features are always open now (AdMobConfig.LOCK_ENABLED = false); ads are shown instead.
+        assertTrue(RemoteUiState().areToolsUnlocked)
         assertTrue(RemoteUiState(previewRemainingSeconds = 60L).areToolsUnlocked)
         assertTrue(RemoteUiState(adFreeRemainingSeconds = 60L).areToolsUnlocked)
     }

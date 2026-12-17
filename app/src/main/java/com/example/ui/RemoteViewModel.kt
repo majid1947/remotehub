@@ -57,7 +57,7 @@ data class RemoteUiState(
 
     /** Type / 123 / Apps work only during the free preview or while an ad-free break is active. */
     val areToolsUnlocked: Boolean
-        get() = isAdFreeActive || previewRemainingSeconds > 0L
+        get() = !AdMobConfig.LOCK_ENABLED || isAdFreeActive || previewRemainingSeconds > 0L
 }
 
 class RemoteViewModel(
@@ -87,6 +87,30 @@ class RemoteViewModel(
     private var adFreeUntilMs: Long = 0L
     private var previewUntilMs: Long = 0L
     private var lastPreviewGrantMs: Long = 0L
+
+    // ---- Interstitial pacing (ads after the user's own actions, never while ad-free) ----
+    private val sessionStartMs = System.currentTimeMillis()
+    private var actionsSinceAd = 0
+    private var lastInterstitialMs = 0L
+    private val _interstitialRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val interstitialRequests: SharedFlow<Unit> = _interstitialRequests.asSharedFlow()
+
+    /** Call after a real user action. Asks the screen to show an ad when pacing rules allow it. */
+    fun registerAdAction() {
+        if (remainingAdFreeSeconds() > 0L) return // rewarded ad watched: no ads at all
+        actionsSinceAd++
+        val now = System.currentTimeMillis()
+        if (actionsSinceAd < AdMobConfig.INTERSTITIAL_EVERY_N_ACTIONS) return
+        if (now - sessionStartMs < AdMobConfig.INTERSTITIAL_START_GRACE_MS) return
+        if (lastInterstitialMs != 0L && now - lastInterstitialMs < AdMobConfig.INTERSTITIAL_MIN_GAP_MS) return
+        _interstitialRequests.tryEmit(Unit)
+    }
+
+    /** Called only when an interstitial really appeared, so a missing ad does not waste the slot. */
+    fun markInterstitialShown() {
+        actionsSinceAd = 0
+        lastInterstitialMs = System.currentTimeMillis()
+    }
     private var didAttemptAutoReconnect = false
 
     init {
@@ -109,6 +133,7 @@ class RemoteViewModel(
 
     /** Starts the free preview once per day, right after a TV connects successfully. */
     private fun maybeStartFreePreview() {
+        if (!AdMobConfig.LOCK_ENABLED) return
         val now = System.currentTimeMillis()
         val sinceLast = now - lastPreviewGrantMs
         if (lastPreviewGrantMs != 0L && sinceLast in 0 until AdMobConfig.FREE_PREVIEW_COOLDOWN_MS) return
@@ -359,13 +384,15 @@ class RemoteViewModel(
             }
 
             // Locked controls (Up/Down/Left/Right/OK/Back/Home/Input) need the free preview or an ad.
-            if (key.requiresUnlock() && !_uiState.value.areToolsUnlocked) {
+            if (AdMobConfig.LOCK_ENABLED && key.requiresUnlock() && !_uiState.value.areToolsUnlocked) {
                 _unlockRequests.tryEmit(Unit)
                 return@launch
             }
 
             when (val res = connectionManager.sendKey(key)) {
-                is CommandDispatchResult.Sent -> Unit
+                is CommandDispatchResult.Sent -> {
+                    if (key.requiresUnlock()) registerAdAction()
+                }
                 is CommandDispatchResult.PairingRequired -> {
                     _uiState.update {
                         it.copy(
@@ -390,13 +417,16 @@ class RemoteViewModel(
 
     fun sendKeyboardText(text: String) {
         if (text.isBlank()) return
-        if (!_uiState.value.areToolsUnlocked) {
+        if (AdMobConfig.LOCK_ENABLED && !_uiState.value.areToolsUnlocked) {
             _unlockRequests.tryEmit(Unit)
             return
         }
         viewModelScope.launch {
             when (val res = connectionManager.sendText(text)) {
-                is CommandDispatchResult.Sent -> _events.tryEmit("Sent to TV")
+                is CommandDispatchResult.Sent -> {
+                    _events.tryEmit("Sent to TV")
+                    registerAdAction()
+                }
                 is CommandDispatchResult.PairingRequired -> _events.tryEmit(res.hint)
                 is CommandDispatchResult.Failed -> _events.tryEmit(res.message)
             }

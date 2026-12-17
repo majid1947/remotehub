@@ -85,6 +85,14 @@ fun RemoteScreen(
         }
     }
 
+    // Interstitial ad after the user's own actions (paced by the ViewModel).
+    LaunchedEffect(Unit) {
+        viewModel.interstitialRequests.collect {
+            val activity = context as? Activity ?: return@collect
+            viewModel.adMobManager.showInterstitialAd(activity) { viewModel.markInterstitialShown() }
+        }
+    }
+
     // A locked control was pressed -> explain and offer the rewarded ad.
     LaunchedEffect(Unit) {
         viewModel.unlockRequests.collect { showUnlockDialog = true }
@@ -196,11 +204,17 @@ fun RemoteScreen(
                     onKeyPress = ::triggerKey,
                     onCustomizeShortcut = { isLeft -> editingLeftShortcut = isLeft },
                     onOpenKeyboard = {
-                        if (toolsUnlocked) showKeyboardSheet = true else showUnlockDialog = true
+                        if (toolsUnlocked) {
+                            showKeyboardSheet = true
+                            viewModel.registerAdAction()
+                        } else showUnlockDialog = true
                     },
                     onOpenNumpad = { showNumpadSheet = true },
                     onOpenApps = {
-                        if (toolsUnlocked) showAppsSheet = true else showUnlockDialog = true
+                        if (toolsUnlocked) {
+                            showAppsSheet = true
+                            viewModel.registerAdAction()
+                        } else showUnlockDialog = true
                     },
                     toolsLocked = !toolsUnlocked
                 )

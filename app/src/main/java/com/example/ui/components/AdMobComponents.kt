@@ -138,9 +138,9 @@ fun AdWatchFrontCard(
                     Column {
                         Text(
                             text = when {
-                                isAdFree -> "Unlocked & Ad-Free"
+                                isAdFree -> "Ad-free mode"
                                 isPreview -> "Free preview active"
-                                else -> "Unlock the full remote"
+                                else -> "Remove ads for 30 minutes"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary
@@ -157,14 +157,14 @@ fun AdWatchFrontCard(
                             )
                             Text(
                                 text = when {
-                                    isAdFree -> "Banner hidden • tools unlocked"
+                                    isAdFree -> "No banner, no pop-up ads"
                                     isPreview -> String.format(
                                         Locale.US,
                                         "%02d:%02d left • then watch an ad",
                                         previewRemainingSeconds / 60L,
                                         previewRemainingSeconds % 60L
                                     )
-                                    else -> "Watch 1 short ad • 30 min unlocked, no banner"
+                                    else -> "Watch 1 short ad • no ads for 30 min"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isAdFree) ConnectedGreen else TextSecondary
@@ -332,7 +332,7 @@ fun AdMobBannerBar(
 
                     if (!adLoaded) {
                         Text(
-                            text = if (adFailed) "AdMob • Tap Watch Ad for 30m ad-free" else "AdMob • Loading ad...",
+                            text = if (adFailed) "AdMob • Tap Watch Ad for 30m without ads" else "AdMob • Loading ad...",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )

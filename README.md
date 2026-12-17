@@ -39,18 +39,14 @@ View your app in AI Studio: https://ai.studio/apps/f8b1ce63-21e4-4e8c-be72-6d712
 - **R8:** release builds are minified/obfuscated (`app/proguard-rules.pro`). Always test the signed
   release APK once before uploading to Play.
 
-## Ads policy (AdMob / Google Play)
+## Ads and rewarded ad-free mode
 
-- Only a **banner** and a **user-started rewarded ad** are used. There are no timer-based or
-  tap-triggered interstitials (they count as "unexpected interstitials" and can disable ad serving).
-- Watching a rewarded ad hides the banner for 30 minutes; it can be stacked up to 2 hours.
-
-## Feature lock (rewarded-ad unlock)
-
-- After a TV connects, the user gets a **10-minute free preview** (once every 24 hours).
-- When the preview ends, these controls lock: **Up, Down, Left, Right, OK, Back, Home, Input,
-  Type (keyboard) and Apps**. Pressing one shows "Unlock the remote" with a **Watch ad** button.
-- **Power, Volume, Mute, Channel and 123 (numpad) always stay free.**
-- Watching a rewarded ad unlocks everything and hides the banner for 30 minutes (stackable to 2 hours).
-- Change what is locked in one place: `LOCKED_REMOTE_KEYS` in `model/TvModels.kt`.
-- Timings: `FREE_PREVIEW_MS`, `FREE_PREVIEW_COOLDOWN_MS`, `AD_FREE_DURATION_MS` in `AdMobConfig`.
+- **All features are always open** (`AdMobConfig.LOCK_ENABLED = false`). Nothing is locked behind an ad.
+- **Banner** at the bottom while the user is not in ad-free mode.
+- **Interstitial (pop-up) ad** after the user's own actions: after every 6th navigation key / Type / Apps
+  action, at most once every 2 minutes, never in the first minute and never on app start or exit.
+  Tune with `INTERSTITIAL_EVERY_N_ACTIONS`, `INTERSTITIAL_MIN_GAP_MS`, `INTERSTITIAL_START_GRACE_MS`.
+- **Watch Ad (rewarded, user-started)**: after the ad is fully watched, **all ads (banner + pop-ups)
+  are off for 30 minutes**, stackable up to 2 hours. If the ad is not ready, nothing is granted.
+- **Interstitial ad unit id** is set in `AdMobManager.kt` (`REAL_INTERSTITIAL`). Debug builds use Google test ads.
+- Set `LOCK_ENABLED = true` to bring back the old lock + 10-minute daily preview.
