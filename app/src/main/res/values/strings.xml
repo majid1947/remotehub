@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Remote Hub</string>
+    <string name="choose_a_tv">Choose a TV</string>
+    <string name="tap_to_pair">Tap to pair</string>
+    <string name="reconnect_title">Reconnect to your TV</string>
+    <string name="reconnect_subtitle">Make sure the TV is on and on the same Wi-Fi.</string>
+    <string name="pair_prompt_title">Connect to any Smart TV</string>
+    <string name="pair_prompt_subtitle">Auto-scan your Wi-Fi network or add your TV by IP.</string>
+    <string name="reconnect_button">Reconnect</string>
+    <string name="scan_for_tvs">Find My TV</string>
+    <string name="power">Power</string>
+    <string name="home">Home</string>
+    <string name="back">Back</string>
+    <string name="input">Input</string>
+    <string name="ok">OK</string>
+    <string name="pause_ad_breaks">Pause ad breaks</string>
+    <string name="watch_ad">Watch ad</string>
+    <string name="ad_free_active">Ad-free break active</string>
+    <string name="settings_title">Remote Settings</string>
+    <string name="cd_settings">Open settings</string>
+    <string name="cd_choose_tv">Choose or pair a TV</string>
+    <string name="cd_power">Power button</string>
+    <string name="cd_home">Home button</string>
+    <string name="cd_back">Back button</string>
+    <string name="cd_input">Input source button</string>
+    <string name="cd_dpad_up">Navigate up</string>
+    <string name="cd_dpad_down">Navigate down</string>
+    <string name="cd_dpad_left">Navigate left</string>
+    <string name="cd_dpad_right">Navigate right</string>
+    <string name="cd_dpad_ok">Select OK</string>
+    <string name="cd_vol_up">Volume up</string>
+    <string name="cd_vol_down">Volume down</string>
+    <string name="cd_ch_up">Channel up</string>
+    <string name="cd_ch_down">Channel down</string>
+    <string name="cd_mute">Mute audio</string>
+    <string name="cd_shortcut_slot">Customize quick shortcut</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "TV Remote",
+  "description": "Universal Smart TV Remote with Wi-Fi auto-discovery, multi-brand TV control, touchpad, and AdMob integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
