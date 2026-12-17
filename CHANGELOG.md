@@ -11,8 +11,10 @@
 - Sony Bravia: type the 4-digit PIN shown on the TV.
 - Samsung / LG: approve with Allow on the TV.
 - After the first pairing the phone is trusted - no code needed again.
+- Stable connection: a TV that was paired before is retried quietly (3 tries) before asking to pair again, a dropped connection is re-opened and the key is re-sent automatically, TCP keep-alive is on, and picking a TV from the scan list keeps its saved pairing.
 
 **Voice control**
+- "Voice" button now sits in the top row (Power, Home, Back, Input, Voice). If the phone has no voice screen, the app listens by itself (asks for the microphone once).
 - "Voice command" button: "volume up 5", "mute", "go back", "open YouTube", "channel 12", "pause", "search for funny cats".
 
 **Ads & unlock**

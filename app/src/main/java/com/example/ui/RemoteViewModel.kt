@@ -256,8 +256,18 @@ class RemoteViewModel(
         _uiState.update { it.copy(isScanning = false) }
     }
 
-    fun connectToDevice(device: TvDevice, silent: Boolean = false) {
+    fun connectToDevice(requestedDevice: TvDevice, silent: Boolean = false) {
         viewModelScope.launch {
+            // A TV picked from the scan list carries no saved pairing data. Keep what was saved before
+            // (trusted flag, Samsung/LG token, Sony key) so the same TV never asks to be paired twice.
+            val saved = _uiState.value.savedTvs.firstOrNull {
+                it.id == requestedDevice.id ||
+                    (it.ipAddress == requestedDevice.ipAddress && it.brand == requestedDevice.brand)
+            }
+            val device = if (saved == null) requestedDevice else requestedDevice.copy(
+                clientKey = requestedDevice.clientKey ?: saved.clientKey,
+                psk = requestedDevice.psk ?: saved.psk
+            )
             val needsAllowOnTv = !silent && device.clientKey == null &&
                 (device.brand == TvBrand.SAMSUNG || device.brand == TvBrand.LG_WEBOS)
             _uiState.update {

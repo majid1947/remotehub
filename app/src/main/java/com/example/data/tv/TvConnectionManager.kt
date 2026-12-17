@@ -653,7 +653,7 @@ class TvConnectionManager(
                 IllegalStateException("Android TV unreachable at ${device.ipAddress}. Make sure it is awake on the same Wi-Fi.")
             )
         }
-        return AtvRemoteSession.open(device.ipAddress).map { session ->
+        return openAtvSession(device).map { session ->
             atvSession = session
             device.copy(
                 port = ATV_REMOTE_PORT,
@@ -663,36 +663,53 @@ class TvConnectionManager(
         }
     }
 
-    private fun sendAndroidTvKey(device: TvDevice, key: RemoteKey): CommandDispatchResult {
-        val existing = atvSession?.takeIf { it.alive }
-        val session = existing ?: AtvRemoteSession.open(device.ipAddress).fold(
-            onSuccess = { opened ->
-                atvSession = opened
-                opened
-            },
-            onFailure = { err ->
-                return if (err is PairingNeededException) {
-                    CommandDispatchResult.PairingRequired(err.message ?: "Pairing required.")
-                } else {
-                    CommandDispatchResult.Failed(err.message ?: "Android TV unreachable.")
-                }
-            }
-        )
+    /**
+     * Opens the remote channel. A TV that is only waking up (or on weak Wi-Fi) must not be mistaken for a
+     * TV that forgot this phone, otherwise the "Pair your device" popup would keep coming back.
+     * A TV that was paired before gets a few quiet retries; only a TV that keeps refusing is re-paired.
+     */
+    private fun openAtvSession(device: TvDevice): Result<AtvRemoteSession> {
+        val pairedBefore = device.clientKey == "trusted"
+        val attempts = if (pairedBefore) 3 else 1
+        var last: Result<AtvRemoteSession> = AtvRemoteSession.open(device.ipAddress)
+        var tried = 1
+        while (last.isFailure && tried < attempts) {
+            Thread.sleep(1500)
+            last = AtvRemoteSession.open(device.ipAddress)
+            tried++
+        }
+        return last
+    }
 
+    private fun sendAndroidTvKey(device: TvDevice, key: RemoteKey): CommandDispatchResult {
         val appLink = AtvKeys.appLink(key)
-        val ok = if (appLink != null) {
-            session.launchApp(appLink)
-        } else {
-            val code = AtvKeys.keyCode(key)
-                ?: return CommandDispatchResult.Failed("This key is not supported on Android TV.")
-            session.sendKeyCode(code)
+        val keyCode = AtvKeys.keyCode(key)
+        if (appLink == null && keyCode == null) {
+            return CommandDispatchResult.Failed("This key is not supported on Android TV.")
         }
-        return if (ok) {
-            CommandDispatchResult.Sent
-        } else {
+
+        // Two tries: if the TV dropped the connection while idle, reconnect silently and send the key again.
+        repeat(2) {
+            val existing = atvSession?.takeIf { it.alive }
+            val session = existing ?: openAtvSession(device).fold(
+                onSuccess = { opened ->
+                    atvSession = opened
+                    opened
+                },
+                onFailure = { err ->
+                    return if (err is PairingNeededException) {
+                        CommandDispatchResult.PairingRequired(err.message ?: "Pairing required.")
+                    } else {
+                        CommandDispatchResult.Failed(err.message ?: "Android TV unreachable.")
+                    }
+                }
+            )
+            val delivered = if (appLink != null) session.launchApp(appLink) else session.sendKeyCode(keyCode!!)
+            if (delivered) return CommandDispatchResult.Sent
+            runCatching { session.close() }
             atvSession = null
-            CommandDispatchResult.Failed("Connection to the TV was lost. Tap Reconnect.")
         }
+        return CommandDispatchResult.Failed("Connection to the TV was lost. Tap Reconnect.")
     }
 
     // ------------------------------------------------------------------------------------------

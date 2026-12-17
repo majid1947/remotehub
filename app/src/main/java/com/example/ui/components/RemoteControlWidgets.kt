@@ -381,7 +381,8 @@ fun ConnectionStatusBanner(
 @Composable
 fun QuickActionRow(
     onKeyPress: (RemoteKey) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onVoiceClick: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -418,6 +419,13 @@ fun QuickActionRow(
             contentDescription = stringResource(R.string.cd_input),
             testTag = "btn_input",
             onClick = { onKeyPress(RemoteKey.INPUT) }
+        )
+        RoundRemoteButton(
+            icon = Icons.Rounded.Mic,
+            label = "Voice",
+            contentDescription = "Voice command",
+            testTag = "btn_voice",
+            onClick = onVoiceClick
         )
     }
 }
@@ -793,7 +801,6 @@ fun VolumeChannelAndToolsDock(
     onOpenKeyboard: () -> Unit,
     onOpenNumpad: () -> Unit,
     onOpenApps: () -> Unit,
-    onVoiceClick: () -> Unit = {},
     toolsLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -892,15 +899,6 @@ fun VolumeChannelAndToolsDock(
                 modifier = Modifier.weight(1f)
             )
         }
-
-        // Voice control: say "volume up", "open YouTube", "channel 12", "search funny cats"...
-        UtilityChip(
-            icon = Icons.Rounded.Mic,
-            label = "Voice command",
-            testTag = "btn_voice",
-            onClick = onVoiceClick,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

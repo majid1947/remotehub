@@ -11,6 +11,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
 import java.net.InetAddress
+import java.net.Socket
+import java.security.cert.CertificateException
 import java.net.InetSocketAddress
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -26,7 +28,8 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.X509ExtendedTrustManager
 import javax.security.auth.x500.X500Principal
 
 /*
@@ -91,17 +94,48 @@ internal object AtvIdentity {
         ensureIdentity()
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
             .apply { init(keyStore(), null) }
-        // TVs use self-signed certificates; we only ever talk to private LAN addresses
-        // (checked in openTlsSocket), so the TV certificate itself is accepted here.
-        val trust = arrayOf<TrustManager>(
-            object : X509TrustManager {
-                override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
-                override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
-                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            }
-        )
+        // TVs use self-signed certificates, so there is no CA to check. The TV is accepted only when it
+        // is on the user's own home network (see HomeNetworkTrustManager); everything else is refused.
+        val trust = arrayOf<TrustManager>(HomeNetworkTrustManager())
         return SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, trust, SecureRandom()) }
     }
+}
+
+/**
+ * Accepts a TV's self-signed certificate only when the TV is on a private home-network address.
+ * Servers anywhere else (the internet) are always refused, so this is not a "trust everything" manager.
+ */
+private class HomeNetworkTrustManager : X509ExtendedTrustManager() {
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
+        throw CertificateException("Client certificates are not accepted here")
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, socket: Socket?) {
+        throw CertificateException("Client certificates are not accepted here")
+    }
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) {
+        throw CertificateException("Client certificates are not accepted here")
+    }
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+        throw CertificateException("Cannot verify the TV without a connection")
+    }
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) {
+        throw CertificateException("Cannot verify the TV without a connection")
+    }
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, socket: Socket?) {
+        if (chain.isEmpty()) throw CertificateException("The TV sent no certificate")
+        val address = socket?.inetAddress
+        val onHomeNetwork = address != null &&
+            (address.isSiteLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress)
+        if (!onHomeNetwork) throw CertificateException("The TV is not on your home network")
+    }
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 }
 
 private fun openTlsSocket(host: String, port: Int): SSLSocket {
@@ -114,6 +148,7 @@ private fun openTlsSocket(host: String, port: Int): SSLSocket {
     fun attempt(protocols: Array<String>?): SSLSocket {
         val socket = context.socketFactory.createSocket() as SSLSocket
         try {
+            socket.keepAlive = true // lets Android notice a dead Wi-Fi link instead of staying silent
             if (protocols != null) socket.enabledProtocols = protocols
             socket.connect(InetSocketAddress(address, port), 4000)
             socket.soTimeout = 8000

@@ -12,6 +12,22 @@
     <!-- Optional hardware IR emitter for universal legacy TVs -->
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
 
+    <!-- Voice commands (speech recognition is done by the Google app on the phone) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
+    <!-- Android 11+: lets the app see the phone's speech recognizer -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <uses-feature
         android:name="android.hardware.consumerir"
         android:required="false" />

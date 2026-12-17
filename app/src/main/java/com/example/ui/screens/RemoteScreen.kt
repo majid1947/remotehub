@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import com.example.voice.SpeechCapture
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import android.speech.RecognizerIntent
@@ -100,7 +105,11 @@ fun RemoteScreen(
     }
 
 
-    // Voice control: opens the phone's speech recognizer and turns the sentence into TV keys.
+    // Voice control. 1st choice: the phone's own voice screen. If the phone has none, listen inside the app.
+    val speech = remember { SpeechCapture(context) }
+    var isListening by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { speech.stop() } }
+
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -110,6 +119,27 @@ fun RemoteScreen(
                 .orEmpty()
             viewModel.handleVoiceResults(heard)
         }
+    }
+
+    fun listenInsideApp() {
+        isListening = true
+        speech.start(
+            onHeard = { heard ->
+                isListening = false
+                viewModel.handleVoiceResults(heard)
+            },
+            onFailure = { message ->
+                isListening = false
+                viewModel.notifyMessage(message)
+            }
+        )
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) listenInsideApp()
+        else viewModel.notifyMessage("Allow the microphone to use voice commands.")
     }
 
     fun startVoiceControl() {
@@ -124,7 +154,16 @@ fun RemoteScreen(
         try {
             speechLauncher.launch(intent)
         } catch (e: ActivityNotFoundException) {
-            viewModel.notifyMessage("Voice input is not available on this phone.")
+            if (!speech.isAvailable()) {
+                viewModel.notifyMessage(SpeechCapture.UNAVAILABLE_MESSAGE)
+            } else if (
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                listenInsideApp()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
@@ -224,6 +263,7 @@ fun RemoteScreen(
 
                 QuickActionRow(
                     onKeyPress = ::triggerKey,
+                    onVoiceClick = { startVoiceControl() },
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
 
@@ -251,12 +291,36 @@ fun RemoteScreen(
                             viewModel.registerAdAction()
                         } else showUnlockDialog = true
                     },
-                    onVoiceClick = { startVoiceControl() },
                     toolsLocked = !toolsUnlocked
                 )
 
             }
         }
+    }
+
+    if (isListening) {
+        AlertDialog(
+            onDismissRequest = {
+                speech.stop()
+                isListening = false
+            },
+            containerColor = SurfaceCard,
+            title = { Text("Listening…", color = TextPrimary) },
+            text = {
+                Text(
+                    "Say a command, e.g. \"volume up\", \"mute\" or \"open YouTube\".",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        speech.stop()
+                        isListening = false
+                    }
+                ) { Text("Cancel", color = AmberPrimary) }
+            }
+        )
     }
 
     if (showDevicePicker) {
