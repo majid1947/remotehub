@@ -50,3 +50,23 @@ View your app in AI Studio: https://ai.studio/apps/f8b1ce63-21e4-4e8c-be72-6d712
   are off for 30 minutes**, stackable up to 2 hours. If the ad is not ready, nothing is granted.
 - **Interstitial ad unit id** is set in `AdMobManager.kt` (`REAL_INTERSTITIAL`). Debug builds use Google test ads.
 - Set `LOCK_ENABLED = true` to bring back the old lock + 10-minute daily preview.
+
+## Pairing & device trust
+
+A **"Pair your device"** popup opens automatically when a TV needs pairing (on any control tap).
+
+| TV | What the user does | What the app stores ("trust") |
+|---|---|---|
+| Android TV / Google TV, Xiaomi / Mi TV | types the 6-character code shown on the TV | phone certificate in the Android Keystore (TV remembers it) |
+| Sony Bravia | types the 4-digit PIN shown on the TV | auth cookie (`auth=...`) saved with the TV |
+| Samsung / LG | taps **Allow** on the TV | token / client key saved with the TV |
+
+After the first pairing no code is needed again. Code: `data/tv/AndroidTvRemote.kt`
+(Android TV Remote v2 over TLS, ports 6467 / 6466), `TvConnectionManager.startPairing/finishPairing`,
+UI in `ui/sheets/PairingSheet.kt`.
+
+## Voice control
+
+The **Voice command** button opens the phone's speech recognizer. Examples: "volume up 5", "mute",
+"go back", "open YouTube", "channel 12", "pause", "search for funny cats". Parser:
+`voice/VoiceCommandParser.kt` (unit tested). Locked controls still follow the unlock rules.

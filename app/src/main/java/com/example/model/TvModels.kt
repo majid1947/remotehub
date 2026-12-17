@@ -118,3 +118,30 @@ sealed interface CommandDispatchResult {
     data class PairingRequired(val hint: String) : CommandDispatchResult
     data class Failed(val message: String) : CommandDispatchResult
 }
+
+
+/** Thrown when a TV needs a one-time pairing (PIN / code shown on the TV) before it can be controlled. */
+class PairingNeededException(message: String) : IllegalStateException(message)
+
+/** What the TV is asking for during pairing. */
+data class PairingChallenge(
+    val message: String,
+    val codeLength: Int,
+    /** true = 0-9 and A-F (Android TV), false = digits only (Sony). */
+    val hexCode: Boolean
+)
+
+enum class PairingMode { ENTER_CODE, ACCEPT_ON_TV }
+
+/** State of the "Pair your device" popup. */
+data class PairingPrompt(
+    val device: TvDevice,
+    val mode: PairingMode,
+    val message: String,
+    val isBusy: Boolean = false,
+    val error: String? = null,
+    val codeLength: Int = 6,
+    val hexCode: Boolean = true,
+    /** false while the TV has not shown a code yet (or the session died): show "Try again". */
+    val canEnterCode: Boolean = false
+)

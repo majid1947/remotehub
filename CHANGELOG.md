@@ -1,0 +1,27 @@
+# Remote Hub - what is new
+
+**App**
+- New adaptive launcher icon (vector) and Play Store icon (512x512).
+- System splash screen, then a branded loading page with the app name and a progress bar (no more black screen).
+- Single "Choose a TV" entry point (duplicate "Connect to any Smart TV" card removed).
+
+**Pairing & device trust**
+- "Pair your device" popup opens automatically when a TV needs pairing.
+- Android TV / Google TV and Xiaomi / Mi TV: type the 6-character code shown on the TV.
+- Sony Bravia: type the 4-digit PIN shown on the TV.
+- Samsung / LG: approve with Allow on the TV.
+- After the first pairing the phone is trusted - no code needed again.
+
+**Voice control**
+- "Voice command" button: "volume up 5", "mute", "go back", "open YouTube", "channel 12", "pause", "search for funny cats".
+
+**Ads & unlock**
+- Adaptive banner pinned to the bottom of the screen.
+- Rewarded ad hides the banner for 30 minutes (stackable up to 2 hours).
+- Optional feature lock (`AdMobConfig.LOCK_ENABLED`) for Up/Down/Left/Right/OK/Back/Home/Input, Type and Apps.
+
+**Security**
+- R8 obfuscation and resource shrinking for release builds.
+- Anti-clone / anti-tamper check (`EXPECTED_CERT_SHA256`), backups disabled, TV certificate checks limited to the home network.
+
+Note: this build was assembled without an Android SDK, so run the GitHub Actions build and test on a real phone and TV before publishing.

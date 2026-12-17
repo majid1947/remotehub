@@ -22,8 +22,18 @@ import java.net.URLEncoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import com.example.model.PairingChallenge
+import com.example.model.PairingNeededException
+import okhttp3.Credentials
+import org.json.JSONArray
+import java.net.InetAddress
+import java.security.KeyStore
+import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
 import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509ExtendedTrustManager
 import javax.net.ssl.X509TrustManager
 
 class TvConnectionManager(
@@ -38,25 +48,27 @@ class TvConnectionManager(
 
     // Used only for local LAN WSS connections (e.g., Samsung port 8002 / LG port 3001) that use TV self-signed certs
     private val lanWssClient: OkHttpClient by lazy {
-        val trustAll = arrayOf<TrustManager>(
-            object : X509TrustManager {
-                override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
-                override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
-                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            }
-        )
+        val systemTrust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            .apply { init(null as KeyStore?) }
+            .trustManagers.filterIsInstance<X509TrustManager>().first()
+        val lanTrust = LanAwareTrustManager(systemTrust)
         val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, trustAll, SecureRandom())
+            init(null, arrayOf<TrustManager>(lanTrust), SecureRandom())
         }
         OkHttpClient.Builder()
-            .sslSocketFactory(sslContext.socketFactory, trustAll[0] as X509TrustManager)
-            .hostnameVerifier { _, _ -> true }
+            .sslSocketFactory(sslContext.socketFactory, lanTrust)
+            .hostnameVerifier { host, session ->
+                isPrivateLanHost(host) ||
+                    HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
+            }
             .connectTimeout(2500, TimeUnit.MILLISECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
 
     private var activeWebSocket: WebSocket? = null
+    private var atvSession: AtvRemoteSession? = null
+    private var pendingAtvPairing: AtvPairingSession? = null
     private var activeDevice: TvDevice? = null
     private var isSocketOpen = false
     private var lastClientKey: String? = null
@@ -127,21 +139,25 @@ class TvConnectionManager(
             }
 
             TvBrand.XIAOMI_TV -> {
-                val miApiReachable = checkHttpReachable("http://${device.ipAddress}:6095/request?action=isalive")
+                if (usesAndroidTvProtocol(device)) {
+                    // Already paired with the code (or newer Mi TV): Android TV Remote v2.
+                    connectAndroidTv(device)
+                } else if (checkHttpReachable("http://${device.ipAddress}:6095/request?action=isalive")
                     || checkTcpReachable(device.ipAddress, 6095)
-                if (miApiReachable) {
+                ) {
+                    // Older Mi TV with the open Mi Wi-Fi remote API: no pairing needed.
                     Result.success(device.copy(port = 6095, lastConnectedEpochMs = System.currentTimeMillis()))
+                } else if (checkTcpReachable(device.ipAddress, ATV_REMOTE_PORT)) {
+                    // Mi TV on Android / Google TV: needs the one-time code (popup opens).
+                    connectAndroidTv(device)
                 } else {
-                    val fallbackPort = listOf(8008, 6466, 5555).firstOrNull { checkTcpReachable(device.ipAddress, it) }
-                    if (fallbackPort != null) {
-                        Result.success(device.copy(port = fallbackPort, lastConnectedEpochMs = System.currentTimeMillis()))
-                    } else {
-                        Result.failure(IllegalStateException("Xiaomi / Mi TV unreachable at ${device.ipAddress}. Enable Wi-Fi remote / ADB on TV."))
-                    }
+                    Result.failure(IllegalStateException("Xiaomi / Mi TV unreachable at ${device.ipAddress}. Make sure it is on and on the same Wi-Fi."))
                 }
             }
 
-            TvBrand.ANDROID_TV, TvBrand.FIRE_TV, TvBrand.GENERIC_DLNA -> {
+            TvBrand.ANDROID_TV -> connectAndroidTv(device)
+
+            TvBrand.FIRE_TV, TvBrand.GENERIC_DLNA -> {
                 val portsToTry = listOf(device.port, 8008, 8009, 6466, 5555).distinct()
                 val openPort = portsToTry.firstOrNull { checkTcpReachable(device.ipAddress, it) }
                 if (openPort != null) {
@@ -161,6 +177,8 @@ class TvConnectionManager(
     }
 
     fun disconnect() {
+        runCatching { atvSession?.close() }
+        atvSession = null
         runCatching { activeWebSocket?.close(1000, "Disconnected") }
         activeWebSocket = null
         activeDevice = null
@@ -182,9 +200,10 @@ class TvConnectionManager(
             TvBrand.ROKU -> sendRokuKey(device, key)
             TvBrand.SAMSUNG -> sendSamsungKey(device, key)
             TvBrand.LG_WEBOS -> sendLgKey(device, key)
-            TvBrand.XIAOMI_TV -> sendXiaomiKey(device, key)
+            TvBrand.XIAOMI_TV -> if (usesAndroidTvProtocol(device)) sendAndroidTvKey(device, key) else sendXiaomiKey(device, key)
             TvBrand.SONY_BRAVIA -> sendSonyIrccKey(device, key)
-            TvBrand.ANDROID_TV, TvBrand.FIRE_TV, TvBrand.GENERIC_DLNA -> sendDialOrLanKey(device, key)
+            TvBrand.ANDROID_TV -> sendAndroidTvKey(device, key)
+            TvBrand.FIRE_TV, TvBrand.GENERIC_DLNA -> sendDialOrLanKey(device, key)
             TvBrand.UNIVERSAL_IR -> CommandDispatchResult.Failed("IR unavailable")
         }
     }
@@ -258,7 +277,13 @@ class TvConnectionManager(
                 }
             }
 
-            else -> CommandDispatchResult.Failed("Live text entry requires Roku, Samsung, or LG Wi-Fi connection.")
+            TvBrand.ANDROID_TV, TvBrand.XIAOMI_TV -> {
+                val session = atvSession?.takeIf { it.alive }
+                if (session != null && session.typeText(text)) CommandDispatchResult.Sent
+                else CommandDispatchResult.Failed("Reconnect to your Android TV first.")
+            }
+
+            else -> CommandDispatchResult.Failed("Live text entry requires Roku, Samsung, LG or Android TV.")
         }
     }
 
@@ -284,7 +309,7 @@ class TvConnectionManager(
         useSsl: Boolean,
         onClientKeyUpdated: (String) -> Unit
     ): Boolean {
-        val appNameB64 = Base64.encodeToString("TV Remote".toByteArray(), Base64.NO_WRAP)
+        val appNameB64 = Base64.encodeToString("Remote Hub".toByteArray(), Base64.NO_WRAP)
         val scheme = if (useSsl) "wss" else "ws"
         val port = if (useSsl) 8002 else 8001
         val tokenParam = device.clientKey?.let { "&token=$it" }.orEmpty()
@@ -590,6 +615,12 @@ class TvConnectionManager(
             device.psk?.takeIf { it.isNotBlank() }?.let {
                 reqBuilder.addHeader("X-Auth-PSK", it)
             }
+            // Cookie obtained by PIN pairing ("device trust") - used when no PSK is set.
+            if (device.psk.isNullOrBlank()) {
+                device.clientKey?.takeIf { it.startsWith("auth=") }?.let {
+                    reqBuilder.addHeader("Cookie", it)
+                }
+            }
             val req = reqBuilder
                 .post(soapBody.toRequestBody("text/xml; charset=utf-8".toMediaType()))
                 .build()
@@ -597,13 +628,199 @@ class TvConnectionManager(
                 when {
                     res.isSuccessful -> CommandDispatchResult.Sent
                     res.code == 403 || res.code == 401 ->
-                        CommandDispatchResult.PairingRequired("Sony TV requires a Pre-Shared Key (Settings > Network > IP Control).")
+                        CommandDispatchResult.PairingRequired("Sony TV needs a one-time pairing (PIN shown on the TV).")
                     else -> CommandDispatchResult.Failed("Sony TV returned HTTP ${res.code}")
                 }
             }
         }.getOrElse { err ->
             CommandDispatchResult.Failed("Sony TV unreachable: ${err.message}")
         }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Android TV (Remote Service v2)
+    // ------------------------------------------------------------------------------------------
+
+    /** True for Android TV and for Xiaomi / Mi TVs that were paired with the on-screen code. */
+    private fun usesAndroidTvProtocol(device: TvDevice): Boolean =
+        device.brand == TvBrand.ANDROID_TV ||
+            (device.brand == TvBrand.XIAOMI_TV &&
+                (device.clientKey == "trusted" || device.port == ATV_REMOTE_PORT))
+
+    private fun connectAndroidTv(device: TvDevice): Result<TvDevice> {
+        if (!checkTcpReachable(device.ipAddress, ATV_REMOTE_PORT)) {
+            return Result.failure(
+                IllegalStateException("Android TV unreachable at ${device.ipAddress}. Make sure it is awake on the same Wi-Fi.")
+            )
+        }
+        return AtvRemoteSession.open(device.ipAddress).map { session ->
+            atvSession = session
+            device.copy(
+                port = ATV_REMOTE_PORT,
+                clientKey = device.clientKey ?: "trusted",
+                lastConnectedEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    private fun sendAndroidTvKey(device: TvDevice, key: RemoteKey): CommandDispatchResult {
+        val existing = atvSession?.takeIf { it.alive }
+        val session = existing ?: AtvRemoteSession.open(device.ipAddress).fold(
+            onSuccess = { opened ->
+                atvSession = opened
+                opened
+            },
+            onFailure = { err ->
+                return if (err is PairingNeededException) {
+                    CommandDispatchResult.PairingRequired(err.message ?: "Pairing required.")
+                } else {
+                    CommandDispatchResult.Failed(err.message ?: "Android TV unreachable.")
+                }
+            }
+        )
+
+        val appLink = AtvKeys.appLink(key)
+        val ok = if (appLink != null) {
+            session.launchApp(appLink)
+        } else {
+            val code = AtvKeys.keyCode(key)
+                ?: return CommandDispatchResult.Failed("This key is not supported on Android TV.")
+            session.sendKeyCode(code)
+        }
+        return if (ok) {
+            CommandDispatchResult.Sent
+        } else {
+            atvSession = null
+            CommandDispatchResult.Failed("Connection to the TV was lost. Tap Reconnect.")
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // One-time pairing (PIN / code shown on the TV) -> device trust
+    // ------------------------------------------------------------------------------------------
+
+    /** Asks the TV to show its pairing code. Returns what the user has to type. */
+    suspend fun startPairing(device: TvDevice): Result<PairingChallenge> = withContext(Dispatchers.IO) {
+        cancelPairing()
+        when (device.brand) {
+            TvBrand.ANDROID_TV, TvBrand.XIAOMI_TV -> runCatching {
+                pendingAtvPairing = AtvPairingSession.start(device.ipAddress)
+                PairingChallenge(
+                    message = "Enter the 6-character code shown on your TV.",
+                    codeLength = 6,
+                    hexCode = true
+                )
+            }.recoverCatching { err ->
+                throw IllegalStateException(
+                    "Could not start pairing: ${err.message ?: "TV did not answer"}. Make sure the TV is on and on the same Wi-Fi."
+                )
+            }
+
+            TvBrand.SONY_BRAVIA -> runCatching {
+                plainClient.newCall(sonyRegisterRequest(device, pin = null)).execute().use { res ->
+                    when (res.code) {
+                        401 -> PairingChallenge(
+                            message = "Enter the 4-digit PIN shown on your TV.",
+                            codeLength = 4,
+                            hexCode = false
+                        )
+                        403 -> throw IllegalStateException(
+                            "Sony TV blocked the request. On the TV open Settings > Network > Home network > IP control and set Authentication to \"Normal and Pre-Shared Key\"."
+                        )
+                        else -> throw IllegalStateException(
+                            "Sony TV did not show a PIN (HTTP ${res.code}). Use a Pre-Shared Key in Manual connect instead."
+                        )
+                    }
+                }
+            }.recoverCatching { err ->
+                if (err is IllegalStateException) throw err
+                throw IllegalStateException("Sony TV unreachable: ${err.message}")
+            }
+
+            else -> Result.failure(IllegalStateException("${device.brand.displayName} does not need a pairing code."))
+        }
+    }
+
+    /** Sends the code typed by the user. On success the returned device carries the trust credential. */
+    suspend fun finishPairing(device: TvDevice, code: String): Result<TvDevice> = withContext(Dispatchers.IO) {
+        when (device.brand) {
+            TvBrand.ANDROID_TV, TvBrand.XIAOMI_TV -> {
+                val session = pendingAtvPairing
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("Pairing session expired. Tap Try again.")
+                    )
+                session.submitCode(code)
+                    .map {
+                        session.close()
+                        pendingAtvPairing = null
+                        device.copy(port = ATV_REMOTE_PORT, clientKey = "trusted")
+                    }
+                    .onFailure { err ->
+                        // A mistyped code can be retried; anything else ends the session.
+                        if (err !is IllegalArgumentException) cancelPairing()
+                    }
+            }
+
+            TvBrand.SONY_BRAVIA -> runCatching {
+                val pin = code.trim()
+                require(pin.length == 4 && pin.all { it.isDigit() }) { "Enter the 4-digit PIN shown on your TV." }
+                plainClient.newCall(sonyRegisterRequest(device, pin)).execute().use { res ->
+                    if (res.code == 401) throw IllegalArgumentException("Wrong PIN. Check your TV and try again.")
+                    if (!res.isSuccessful) throw IllegalStateException("Sony TV returned HTTP ${res.code}.")
+                    val cookie = res.headers("Set-Cookie")
+                        .firstOrNull { it.trim().startsWith("auth=") }
+                        ?.substringBefore(';')
+                        ?.trim()
+                        ?: throw IllegalStateException("Sony TV did not return a trust token.")
+                    device.copy(clientKey = cookie, psk = null)
+                }
+            }
+
+            else -> Result.failure(IllegalStateException("${device.brand.displayName} does not need a pairing code."))
+        }
+    }
+
+    fun cancelPairing() {
+        runCatching { pendingAtvPairing?.close() }
+        pendingAtvPairing = null
+    }
+
+    private fun sonyRegisterRequest(device: TvDevice, pin: String?): Request {
+        val clientId = "RemoteHub:${device.id}"
+        val body = JSONObject().apply {
+            put("method", "actRegister")
+            put("id", 8)
+            put("version", "1.0")
+            put(
+                "params",
+                JSONArray().apply {
+                    put(
+                        JSONObject().apply {
+                            put("clientid", clientId)
+                            put("nickname", "Remote Hub")
+                            put("level", "private")
+                        }
+                    )
+                    put(
+                        JSONArray().apply {
+                            put(
+                                JSONObject().apply {
+                                    put("clientid", clientId)
+                                    put("value", "yes")
+                                    put("nickname", "Remote Hub")
+                                    put("function", "WOL")
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        }.toString()
+        val builder = Request.Builder()
+            .url("http://${device.ipAddress}:${if (device.port > 0) device.port else 80}/sony/accessControl")
+            .post(body.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+        if (pin != null) builder.header("Authorization", Credentials.basic("", pin))
+        return builder.build()
     }
 
     private fun sendDialOrLanKey(device: TvDevice, key: RemoteKey): CommandDispatchResult {
@@ -667,4 +884,53 @@ class TvConnectionManager(
             CommandDispatchResult.Failed("Xiaomi TV unreachable: ${err.message}")
         }
     }
+}
+
+
+/** True only for private home-network addresses (192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x, 127.x.x.x). */
+private fun isPrivateLanHost(host: String): Boolean {
+    val parts = host.split(".")
+    if (parts.size != 4) return false
+    val n = parts.map { it.toIntOrNull() ?: return false }
+    if (n.any { it !in 0..255 }) return false
+    return n[0] == 10 ||
+        n[0] == 127 ||
+        (n[0] == 192 && n[1] == 168) ||
+        (n[0] == 172 && n[1] in 16..31) ||
+        (n[0] == 169 && n[1] == 254)
+}
+
+private fun isPrivateLanAddress(address: InetAddress?): Boolean =
+    address != null && (address.isSiteLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress)
+
+/**
+ * Normal internet servers are verified with the system trust store as usual.
+ * Only servers on the user's own home network (smart TVs with self-signed certificates)
+ * are accepted without a trusted CA.
+ */
+private class LanAwareTrustManager(
+    private val system: X509TrustManager
+) : X509ExtendedTrustManager() {
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
+        system.checkClientTrusted(chain, authType)
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, socket: java.net.Socket?) =
+        system.checkClientTrusted(chain, authType)
+
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) =
+        system.checkClientTrusted(chain, authType)
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) =
+        system.checkServerTrusted(chain, authType)
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, socket: java.net.Socket?) {
+        if (chain.isNotEmpty() && isPrivateLanAddress(socket?.inetAddress)) return
+        system.checkServerTrusted(chain, authType)
+    }
+
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String, engine: SSLEngine?) =
+        system.checkServerTrusted(chain, authType)
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = system.acceptedIssuers
 }

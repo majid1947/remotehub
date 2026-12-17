@@ -14,9 +14,14 @@ import com.example.model.ConnectionStatus
 import com.example.model.ControlMode
 import com.example.model.RemoteKey
 import com.example.model.ShortcutOption
+import com.example.model.PairingMode
+import com.example.model.PairingNeededException
+import com.example.model.PairingPrompt
 import com.example.model.TvBrand
 import com.example.model.TvDevice
 import com.example.model.requiresUnlock
+import com.example.voice.VoiceAction
+import com.example.voice.VoiceCommandParser
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -50,7 +55,9 @@ data class RemoteUiState(
     /** true once saved TVs/settings were read from disk (used to end the loading screen). */
     val isLoaded: Boolean = false,
     /** Seconds left of the daily free preview of the locked tools (Type, 123, Apps). */
-    val previewRemainingSeconds: Long = 0L
+    val previewRemainingSeconds: Long = 0L,
+    /** Non-null while the "Pair your device" popup is open. */
+    val pairingPrompt: PairingPrompt? = null
 ) {
     val isAdFreeActive: Boolean
         get() = adFreeRemainingSeconds > 0L
@@ -251,11 +258,14 @@ class RemoteViewModel(
 
     fun connectToDevice(device: TvDevice, silent: Boolean = false) {
         viewModelScope.launch {
+            val needsAllowOnTv = !silent && device.clientKey == null &&
+                (device.brand == TvBrand.SAMSUNG || device.brand == TvBrand.LG_WEBOS)
             _uiState.update {
                 it.copy(
                     activeTv = device,
                     connectionStatus = ConnectionStatus.CONNECTING,
-                    statusMessage = "Connecting to ${device.name}..."
+                    statusMessage = "Connecting to ${device.name}...",
+                    pairingPrompt = if (needsAllowOnTv) allowOnTvPrompt(device) else it.pairingPrompt
                 )
             }
             preferencesStore.saveOrUpdateTv(device, makeActive = true)
@@ -280,7 +290,8 @@ class RemoteViewModel(
                             "Universal IR ready"
                         } else {
                             "Connected • ${connectedDevice.ipAddress}"
-                        }
+                        },
+                        pairingPrompt = null
                     )
                 }
                 maybeStartFreePreview()
@@ -290,11 +301,24 @@ class RemoteViewModel(
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
-                        connectionStatus = ConnectionStatus.DISCONNECTED,
-                        statusMessage = err.message ?: "Make sure the TV is on and on the same Wi-Fi."
+                        connectionStatus = if (err is PairingNeededException) {
+                            ConnectionStatus.PAIRING_REQUIRED
+                        } else {
+                            ConnectionStatus.DISCONNECTED
+                        },
+                        statusMessage = err.message ?: "Make sure the TV is on and on the same Wi-Fi.",
+                        // Keep the "accept on TV" popup open, but show what went wrong.
+                        pairingPrompt = it.pairingPrompt
+                            ?.takeIf { prompt -> prompt.mode == PairingMode.ACCEPT_ON_TV }
+                            ?.copy(
+                                isBusy = false,
+                                error = err.message ?: "The TV did not respond. Try again."
+                            )
                     )
                 }
-                if (!silent) {
+                if (err is PairingNeededException && !silent) {
+                    startPairing(device)
+                } else if (!silent) {
                     _events.tryEmit(err.message ?: "Could not connect to ${device.name}")
                 }
             }
@@ -368,8 +392,12 @@ class RemoteViewModel(
             if (state.connectionStatus != ConnectionStatus.CONNECTED) {
                 val connectRes = connectionManager.connect(activeTv)
                 if (connectRes.isFailure) {
-                    val msg = connectRes.exceptionOrNull()?.message
-                        ?: "TV not connected. Tap Reconnect."
+                    val failure = connectRes.exceptionOrNull()
+                    if (failure is PairingNeededException) {
+                        startPairing(activeTv)
+                        return@launch
+                    }
+                    val msg = failure?.message ?: "TV not connected. Tap Reconnect."
                     _events.tryEmit(msg)
                     return@launch
                 } else {
@@ -400,7 +428,13 @@ class RemoteViewModel(
                             statusMessage = res.hint
                         )
                     }
-                    _events.tryEmit(res.hint)
+                    if (activeTv.brand == TvBrand.ANDROID_TV || activeTv.brand == TvBrand.XIAOMI_TV ||
+                        activeTv.brand == TvBrand.SONY_BRAVIA
+                    ) {
+                        startPairing(activeTv) // "Pair your device" popup
+                    } else {
+                        _events.tryEmit(res.hint)
+                    }
                 }
                 is CommandDispatchResult.Failed -> {
                     _uiState.update {
@@ -466,6 +500,138 @@ class RemoteViewModel(
         }
         _uiState.update {
             it.copy(adFreeRemainingSeconds = remainingAdFreeSeconds())
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Pairing popup ("Pair your device") + device trust
+    // ---------------------------------------------------------------------------------
+
+    private fun allowOnTvPrompt(device: TvDevice) = PairingPrompt(
+        device = device,
+        mode = PairingMode.ACCEPT_ON_TV,
+        message = "Look at your TV and choose Allow / Yes to trust this phone. You only do this once.",
+        isBusy = true
+    )
+
+    /** Opens the "Pair your device" popup and starts the pairing for this TV. */
+    fun startPairing(device: TvDevice? = _uiState.value.activeTv) {
+        val tv = device ?: run {
+            _events.tryEmit("Choose a TV first")
+            return
+        }
+        when (tv.brand) {
+            TvBrand.SAMSUNG, TvBrand.LG_WEBOS -> {
+                _uiState.update { it.copy(pairingPrompt = allowOnTvPrompt(tv)) }
+                connectToDevice(tv) // makes the TV show its Allow prompt
+            }
+
+            TvBrand.ANDROID_TV, TvBrand.XIAOMI_TV, TvBrand.SONY_BRAVIA -> viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        pairingPrompt = PairingPrompt(
+                            device = tv,
+                            mode = PairingMode.ENTER_CODE,
+                            message = "Contacting your TV…",
+                            isBusy = true
+                        )
+                    )
+                }
+                connectionManager.startPairing(tv)
+                    .onSuccess { challenge ->
+                        _uiState.update {
+                            it.copy(
+                                pairingPrompt = PairingPrompt(
+                                    device = tv,
+                                    mode = PairingMode.ENTER_CODE,
+                                    message = challenge.message,
+                                    codeLength = challenge.codeLength,
+                                    hexCode = challenge.hexCode,
+                                    canEnterCode = true
+                                )
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                pairingPrompt = PairingPrompt(
+                                    device = tv,
+                                    mode = PairingMode.ENTER_CODE,
+                                    message = "We could not start pairing.",
+                                    error = err.message ?: "The TV did not answer.",
+                                    canEnterCode = false
+                                )
+                            )
+                        }
+                    }
+            }
+
+            else -> {
+                _events.tryEmit("${tv.brand.displayName} needs no pairing code.")
+                connectToDevice(tv)
+            }
+        }
+    }
+
+    /** The user typed the code that the TV shows. */
+    fun submitPairingCode(code: String) {
+        val prompt = _uiState.value.pairingPrompt ?: return
+        if (prompt.mode != PairingMode.ENTER_CODE || prompt.isBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(pairingPrompt = prompt.copy(isBusy = true, error = null)) }
+            connectionManager.finishPairing(prompt.device, code)
+                .onSuccess { paired ->
+                    preferencesStore.saveOrUpdateTv(paired, makeActive = true)
+                    _uiState.update { it.copy(pairingPrompt = null, activeTv = paired) }
+                    _events.tryEmit("Paired with ${paired.name}. This phone is now trusted - no code needed next time.")
+                    connectToDevice(paired)
+                }
+                .onFailure { err ->
+                    val retryable = err is IllegalArgumentException
+                    _uiState.update {
+                        it.copy(
+                            pairingPrompt = prompt.copy(
+                                isBusy = false,
+                                error = err.message ?: "Pairing failed. Try again.",
+                                canEnterCode = retryable
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissPairing() {
+        connectionManager.cancelPairing()
+        _uiState.update { it.copy(pairingPrompt = null) }
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Voice control
+    // ---------------------------------------------------------------------------------
+
+    /** [results] are the alternatives returned by the phone's speech recognizer, best first. */
+    fun handleVoiceResults(results: List<String>) {
+        val spoken = results.firstOrNull { it.isNotBlank() } ?: return
+        val match = results.firstNotNullOfOrNull { text ->
+            VoiceCommandParser.parse(text).takeIf { it != VoiceAction.Unknown }?.let { text to it }
+        }
+        if (match == null) {
+            _events.tryEmit("Didn't catch a command in \"$spoken\". Try \"volume up\" or \"open YouTube\".")
+            return
+        }
+        val (text, action) = match
+        _events.tryEmit("Heard: \"$text\"")
+        when (action) {
+            is VoiceAction.Keys -> viewModelScope.launch {
+                action.keys.forEach { key ->
+                    sendKey(key)
+                    delay(180L)
+                }
+            }
+            is VoiceAction.Text -> sendKeyboardText(action.text)
+            VoiceAction.Unknown -> Unit
         }
     }
 

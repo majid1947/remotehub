@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.TouchApp
@@ -792,6 +793,7 @@ fun VolumeChannelAndToolsDock(
     onOpenKeyboard: () -> Unit,
     onOpenNumpad: () -> Unit,
     onOpenApps: () -> Unit,
+    onVoiceClick: () -> Unit = {},
     toolsLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -890,6 +892,15 @@ fun VolumeChannelAndToolsDock(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        // Voice control: say "volume up", "open YouTube", "channel 12", "search funny cats"...
+        UtilityChip(
+            icon = Icons.Rounded.Mic,
+            label = "Voice command",
+            testTag = "btn_voice",
+            onClick = onVoiceClick,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

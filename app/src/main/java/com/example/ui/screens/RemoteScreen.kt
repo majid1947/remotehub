@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.speech.RecognizerIntent
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +54,7 @@ import com.example.ui.sheets.DevicePickerBottomSheet
 import com.example.ui.sheets.KeyboardBottomSheet
 import com.example.ui.sheets.NumpadBottomSheet
 import com.example.ui.sheets.ShortcutPickerBottomSheet
+import com.example.ui.sheets.PairingBottomSheet
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.SurfaceCard
 import com.example.ui.theme.TextPrimary
@@ -90,6 +96,35 @@ fun RemoteScreen(
         viewModel.interstitialRequests.collect {
             val activity = context as? Activity ?: return@collect
             viewModel.adMobManager.showInterstitialAd(activity) { viewModel.markInterstitialShown() }
+        }
+    }
+
+
+    // Voice control: opens the phone's speech recognizer and turns the sentence into TV keys.
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val heard = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                .orEmpty()
+            viewModel.handleVoiceResults(heard)
+        }
+    }
+
+    fun startVoiceControl() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command, e.g. \"volume up\"")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            viewModel.notifyMessage("Voice input is not available on this phone.")
         }
     }
 
@@ -216,6 +251,7 @@ fun RemoteScreen(
                             viewModel.registerAdAction()
                         } else showUnlockDialog = true
                     },
+                    onVoiceClick = { startVoiceControl() },
                     toolsLocked = !toolsUnlocked
                 )
 
@@ -243,6 +279,15 @@ fun RemoteScreen(
                 viewModel.stopDiscovery()
                 showDevicePicker = false
             }
+        )
+    }
+
+    uiState.pairingPrompt?.let { prompt ->
+        PairingBottomSheet(
+            prompt = prompt,
+            onSubmitCode = { code -> viewModel.submitPairingCode(code) },
+            onRetry = { viewModel.startPairing(prompt.device) },
+            onDismiss = { viewModel.dismissPairing() }
         )
     }
 
