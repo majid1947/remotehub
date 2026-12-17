@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -37,6 +38,26 @@ object Routes {
 private const val MIN_LOADING_MS = 1400L
 
 class MainActivity : ComponentActivity() {
+
+    /** Set by the remote screen: phone volume buttons -> TV volume. Returns true when the TV used the key. */
+    var volumeKeyHandler: ((up: Boolean) -> Boolean)? = null
+    private var volumeKeyConsumed = false
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val handler = volumeKeyHandler
+            if (event.action == KeyEvent.ACTION_DOWN && handler != null) {
+                volumeKeyConsumed = handler(code == KeyEvent.KEYCODE_VOLUME_UP)
+                if (volumeKeyConsumed) return true
+            } else if (event.action == KeyEvent.ACTION_UP && volumeKeyConsumed) {
+                volumeKeyConsumed = false
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must run before super.onCreate: shows the system splash (logo on dark bg)
         // instead of a black screen, then hands over to Theme.TvRemote.

@@ -29,7 +29,11 @@ data class UserPreferences(
     val rightShortcut: ShortcutOption? = null,
     val adFreeUntilEpochMs: Long = 0L,
     val previewUntilEpochMs: Long = 0L,
-    val lastPreviewGrantEpochMs: Long = 0L
+    val lastPreviewGrantEpochMs: Long = 0L,
+    val onboardingDone: Boolean = false,
+    val ratingAsked: Boolean = false,
+    val successfulKeyPresses: Long = 0L,
+    val volumeButtonsControlTv: Boolean = true
 )
 
 class PreferencesStore(private val context: Context) {
@@ -51,6 +55,10 @@ class PreferencesStore(private val context: Context) {
         val AD_FREE_UNTIL_MS = longPreferencesKey("ad_free_until_epoch_ms")
         val PREVIEW_UNTIL_MS = longPreferencesKey("preview_until_epoch_ms")
         val LAST_PREVIEW_GRANT_MS = longPreferencesKey("last_preview_grant_epoch_ms")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val RATING_ASKED = booleanPreferencesKey("rating_asked")
+        val SUCCESSFUL_KEY_PRESSES = longPreferencesKey("successful_key_presses")
+        val VOLUME_BUTTONS_TV = booleanPreferencesKey("volume_buttons_control_tv")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.tvRemoteDataStore.data.map { prefs ->
@@ -74,7 +82,11 @@ class PreferencesStore(private val context: Context) {
             },
             adFreeUntilEpochMs = prefs[Keys.AD_FREE_UNTIL_MS] ?: 0L,
             previewUntilEpochMs = prefs[Keys.PREVIEW_UNTIL_MS] ?: 0L,
-            lastPreviewGrantEpochMs = prefs[Keys.LAST_PREVIEW_GRANT_MS] ?: 0L
+            lastPreviewGrantEpochMs = prefs[Keys.LAST_PREVIEW_GRANT_MS] ?: 0L,
+            onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
+            ratingAsked = prefs[Keys.RATING_ASKED] ?: false,
+            successfulKeyPresses = prefs[Keys.SUCCESSFUL_KEY_PRESSES] ?: 0L,
+            volumeButtonsControlTv = prefs[Keys.VOLUME_BUTTONS_TV] ?: true
         )
     }
 
@@ -113,6 +125,22 @@ class PreferencesStore(private val context: Context) {
         context.tvRemoteDataStore.edit { prefs ->
             prefs[Keys.HAPTICS_ENABLED] = enabled
         }
+    }
+
+    suspend fun setOnboardingDone() {
+        context.tvRemoteDataStore.edit { prefs -> prefs[Keys.ONBOARDING_DONE] = true }
+    }
+
+    suspend fun setRatingAsked() {
+        context.tvRemoteDataStore.edit { prefs -> prefs[Keys.RATING_ASKED] = true }
+    }
+
+    suspend fun setSuccessfulKeyPresses(count: Long) {
+        context.tvRemoteDataStore.edit { prefs -> prefs[Keys.SUCCESSFUL_KEY_PRESSES] = count }
+    }
+
+    suspend fun setVolumeButtonsControlTv(enabled: Boolean) {
+        context.tvRemoteDataStore.edit { prefs -> prefs[Keys.VOLUME_BUTTONS_TV] = enabled }
     }
 
     suspend fun setAutoReconnect(enabled: Boolean) {

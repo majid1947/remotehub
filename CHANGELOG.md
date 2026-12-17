@@ -17,6 +17,12 @@
 - "Voice" button now sits in the top row (Power, Home, Back, Input, Voice). If the phone has no voice screen, the app listens by itself (asks for the microphone once).
 - "Voice command" button: "volume up 5", "mute", "go back", "open YouTube", "channel 12", "pause", "search for funny cats".
 
+**Everyday use**
+- Phone volume buttons change the TV volume while the app is open (Settings: "Phone Volume Buttons" on/off).
+- Short 3-step guide on first launch (shown once).
+- One-time, neutral "Rate Remote Hub" request after about 80 successful key presses; never shown again.
+- Settings > Help & Feedback: "Send feedback" (opens e-mail to the developer with app/phone info) and "Rate this app".
+
 **Ads & unlock**
 - Adaptive banner pinned to the bottom of the screen.
 - Rewarded ad hides the banner for 30 minutes (stackable up to 2 hours).

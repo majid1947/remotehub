@@ -57,7 +57,11 @@ data class RemoteUiState(
     /** Seconds left of the daily free preview of the locked tools (Type, 123, Apps). */
     val previewRemainingSeconds: Long = 0L,
     /** Non-null while the "Pair your device" popup is open. */
-    val pairingPrompt: PairingPrompt? = null
+    val pairingPrompt: PairingPrompt? = null,
+    /** false until the first-run guide was finished (default true so nothing shows before prefs load). */
+    val onboardingDone: Boolean = true,
+    val showRatingPrompt: Boolean = false,
+    val volumeButtonsControlTv: Boolean = true
 ) {
     val isAdFreeActive: Boolean
         get() = adFreeRemainingSeconds > 0L
@@ -66,6 +70,9 @@ data class RemoteUiState(
     val areToolsUnlocked: Boolean
         get() = !AdMobConfig.LOCK_ENABLED || isAdFreeActive || previewRemainingSeconds > 0L
 }
+
+/** The rating request appears after this many successful key presses (about a week of normal use). */
+private const val RATING_AFTER_KEY_PRESSES = 80L
 
 class RemoteViewModel(
     private val preferencesStore: PreferencesStore,
@@ -94,6 +101,11 @@ class RemoteViewModel(
     private var adFreeUntilMs: Long = 0L
     private var previewUntilMs: Long = 0L
     private var lastPreviewGrantMs: Long = 0L
+
+    // ---- one-time rating request / phone volume buttons ----
+    private var keyPressTotal = 0L
+    private var ratingAlreadyAsked = true // stays true until saved prefs say otherwise
+    private var lastVolumeKeyMs = 0L
 
     // ---- Interstitial pacing (ads after the user's own actions, never while ad-free) ----
     private val sessionStartMs = System.currentTimeMillis()
@@ -160,6 +172,8 @@ class RemoteViewModel(
                 adFreeUntilMs = prefs.adFreeUntilEpochMs
                 previewUntilMs = prefs.previewUntilEpochMs
                 lastPreviewGrantMs = prefs.lastPreviewGrantEpochMs
+                keyPressTotal = maxOf(keyPressTotal, prefs.successfulKeyPresses)
+                ratingAlreadyAsked = prefs.ratingAsked
                 val remainingSec = remainingAdFreeSeconds()
 
                 _uiState.update { state ->
@@ -168,6 +182,8 @@ class RemoteViewModel(
                         activeTv = activeTv,
                         hapticsEnabled = prefs.hapticsEnabled,
                         autoReconnect = prefs.autoReconnect,
+                        onboardingDone = prefs.onboardingDone,
+                        volumeButtonsControlTv = prefs.volumeButtonsControlTv,
                         leftShortcut = prefs.leftShortcut,
                         rightShortcut = prefs.rightShortcut,
                         adFreeRemainingSeconds = remainingSec,
@@ -430,6 +446,7 @@ class RemoteViewModel(
             when (val res = connectionManager.sendKey(key)) {
                 is CommandDispatchResult.Sent -> {
                     if (key.requiresUnlock()) registerAdAction()
+                    noteSuccessfulKeyPress()
                 }
                 is CommandDispatchResult.PairingRequired -> {
                     _uiState.update {
@@ -490,6 +507,52 @@ class RemoteViewModel(
     fun setHapticsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setHapticsEnabled(enabled)
+        }
+    }
+
+    fun setVolumeButtonsControlTv(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setVolumeButtonsControlTv(enabled) }
+    }
+
+    /** Phone volume buttons -> TV volume. Returns true when the key was used (so the phone volume stays unchanged). */
+    fun onPhoneVolumeKey(up: Boolean): Boolean {
+        val state = _uiState.value
+        if (state.activeTv == null) return false
+        if (!state.volumeButtonsControlTv || state.connectionStatus != ConnectionStatus.CONNECTED) return false
+        if (state.pairingPrompt != null) return false
+        val now = System.currentTimeMillis()
+        if (now - lastVolumeKeyMs < 140L) return true // holding the button: do not flood the TV
+        lastVolumeKeyMs = now
+        sendKey(if (up) RemoteKey.VOL_UP else RemoteKey.VOL_DOWN)
+        return true
+    }
+
+    fun finishOnboarding() {
+        _uiState.update { it.copy(onboardingDone = true) }
+        viewModelScope.launch { preferencesStore.setOnboardingDone() }
+    }
+
+    fun dismissRatingPrompt() {
+        _uiState.update { it.copy(showRatingPrompt = false) }
+    }
+
+    /** Counts real use. After a lot of use the rating request is shown once, and never again. */
+    private fun noteSuccessfulKeyPress() {
+        keyPressTotal++
+        if (keyPressTotal % 10L == 0L) {
+            val total = keyPressTotal
+            viewModelScope.launch { preferencesStore.setSuccessfulKeyPresses(total) }
+        }
+        val state = _uiState.value
+        if (!ratingAlreadyAsked &&
+            keyPressTotal >= RATING_AFTER_KEY_PRESSES &&
+            state.onboardingDone &&
+            state.pairingPrompt == null &&
+            !state.showRatingPrompt
+        ) {
+            ratingAlreadyAsked = true
+            viewModelScope.launch { preferencesStore.setRatingAsked() }
+            _uiState.update { it.copy(showRatingPrompt = true) }
         }
     }
 

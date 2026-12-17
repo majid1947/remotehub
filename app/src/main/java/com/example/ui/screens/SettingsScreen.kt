@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import com.example.ui.components.FEEDBACK_EMAIL
+import com.example.ui.components.openPlayStorePage
+import com.example.ui.components.sendFeedbackEmail
+import com.example.ui.components.SettingsActionCard
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -363,6 +367,40 @@ fun SettingsScreen(
                     checked = uiState.autoReconnect,
                     onCheckedChange = viewModel::setAutoReconnect,
                     testTag = "toggle_auto_reconnect"
+                )
+
+                SettingsToggleCard(
+                    icon = Icons.Outlined.Tv,
+                    title = "Phone Volume Buttons",
+                    subtitle = "Use your phone's volume buttons to change the TV volume",
+                    checked = uiState.volumeButtonsControlTv,
+                    onCheckedChange = viewModel::setVolumeButtonsControlTv,
+                    testTag = "toggle_volume_buttons"
+                )
+
+                Text(
+                    text = "HELP & FEEDBACK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted
+                )
+
+                val feedbackContext = androidx.compose.ui.platform.LocalContext.current
+                SettingsActionCard(
+                    icon = Icons.Outlined.Info,
+                    title = "Send feedback",
+                    subtitle = "Report a problem or suggest an idea by e-mail",
+                    onClick = {
+                        if (!sendFeedbackEmail(feedbackContext)) {
+                            viewModel.notifyMessage("No e-mail app found. Write to $FEEDBACK_EMAIL")
+                        }
+                    }
+                )
+
+                SettingsActionCard(
+                    icon = Icons.Outlined.Info,
+                    title = "Rate this app",
+                    subtitle = "Open Remote Hub on Google Play",
+                    onClick = { openPlayStorePage(feedbackContext) }
                 )
 
                 Text(

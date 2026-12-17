@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import com.example.ui.components.openPlayStorePage
+import com.example.ui.components.RatePromptDialog
+import com.example.ui.components.OnboardingGuideDialog
+import com.example.MainActivity
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -109,6 +113,13 @@ fun RemoteScreen(
     val speech = remember { SpeechCapture(context) }
     var isListening by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { speech.stop() } }
+
+    // Phone volume buttons control the TV volume while this screen is open.
+    DisposableEffect(Unit) {
+        val activity = context as? MainActivity
+        activity?.volumeKeyHandler = { up -> viewModel.onPhoneVolumeKey(up) }
+        onDispose { activity?.volumeKeyHandler = null }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -296,6 +307,20 @@ fun RemoteScreen(
 
             }
         }
+    }
+
+    if (uiState.isLoaded && !uiState.onboardingDone) {
+        OnboardingGuideDialog(onFinish = viewModel::finishOnboarding)
+    }
+
+    if (uiState.showRatingPrompt && uiState.onboardingDone) {
+        RatePromptDialog(
+            onRate = {
+                openPlayStorePage(context)
+                viewModel.dismissRatingPrompt()
+            },
+            onLater = viewModel::dismissRatingPrompt
+        )
     }
 
     if (isListening) {
