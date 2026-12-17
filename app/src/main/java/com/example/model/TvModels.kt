@@ -55,6 +55,24 @@ enum class RemoteKey {
     SPOTIFY
 }
 
+/**
+ * Keys that need the remote to be unlocked (free preview or a watched rewarded ad).
+ * Power, Volume, Mute, Channel and the number pad (123) always stay free.
+ * Change this one set to decide what is locked.
+ */
+val LOCKED_REMOTE_KEYS: Set<RemoteKey> = setOf(
+    RemoteKey.UP,
+    RemoteKey.DOWN,
+    RemoteKey.LEFT,
+    RemoteKey.RIGHT,
+    RemoteKey.OK,
+    RemoteKey.BACK,
+    RemoteKey.HOME,
+    RemoteKey.INPUT
+)
+
+fun RemoteKey.requiresUnlock(): Boolean = this in LOCKED_REMOTE_KEYS
+
 enum class ShortcutOption(
     val key: RemoteKey,
     val label: String

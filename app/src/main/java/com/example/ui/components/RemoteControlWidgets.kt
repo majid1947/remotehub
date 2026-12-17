@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Keyboard
@@ -238,7 +239,6 @@ fun ConnectionStatusBanner(
     connectionStatus: ConnectionStatus,
     statusMessage: String?,
     onReconnectClick: () -> Unit,
-    onScanClick: () -> Unit,
     onDisconnectClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -324,59 +324,51 @@ fun ConnectionStatusBanner(
             }
 
             else -> {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = WarmBannerBg,
-                    border = BorderStroke(1.dp, WarmBannerBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                // No TV paired yet: the "Choose a TV" bar at the top is the single place to
+                // scan / pair, so we do not show a second "Connect to any Smart TV" card.
+                if (activeTv != null) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = WarmBannerBg,
+                        border = BorderStroke(1.dp, WarmBannerBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = if (activeTv != null) {
-                                stringResource(R.string.reconnect_title)
-                            } else {
-                                stringResource(R.string.pair_prompt_title)
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = statusMessage ?: if (activeTv != null) {
-                                stringResource(R.string.reconnect_subtitle)
-                            } else {
-                                stringResource(R.string.pair_prompt_subtitle)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = if (activeTv != null) onReconnectClick else onScanClick,
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("reconnect_button"),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AmberPrimary,
-                                contentColor = Color.White
-                            )
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (activeTv != null) {
-                                    stringResource(R.string.reconnect_button)
-                                } else {
-                                    stringResource(R.string.scan_for_tvs)
-                                },
-                                style = MaterialTheme.typography.labelLarge
+                                text = stringResource(R.string.reconnect_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
                             )
+                            Text(
+                                text = statusMessage ?: stringResource(R.string.reconnect_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Button(
+                                onClick = onReconnectClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("reconnect_button"),
+                                shape = RoundedCornerShape(24.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AmberPrimary,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.reconnect_button),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
                         }
                     }
                 }
@@ -800,6 +792,7 @@ fun VolumeChannelAndToolsDock(
     onOpenKeyboard: () -> Unit,
     onOpenNumpad: () -> Unit,
     onOpenApps: () -> Unit,
+    toolsLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -877,6 +870,7 @@ fun VolumeChannelAndToolsDock(
                 icon = Icons.Rounded.Keyboard,
                 label = "Type",
                 testTag = "btn_keyboard",
+                locked = toolsLocked,
                 onClick = onOpenKeyboard,
                 modifier = Modifier.weight(1f)
             )
@@ -891,6 +885,7 @@ fun VolumeChannelAndToolsDock(
                 icon = Icons.Rounded.Apps,
                 label = "Apps",
                 testTag = "btn_apps",
+                locked = toolsLocked,
                 onClick = onOpenApps,
                 modifier = Modifier.weight(1f)
             )
@@ -1023,7 +1018,8 @@ private fun UtilityChip(
     label: String,
     testTag: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    locked: Boolean = false
 ) {
     Surface(
         modifier = modifier
@@ -1053,6 +1049,15 @@ private fun UtilityChip(
                 color = TextPrimary,
                 maxLines = 1
             )
+            if (locked) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Locked",
+                    tint = AmberPrimary,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
     }
 }

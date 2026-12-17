@@ -4,8 +4,10 @@ import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -44,6 +49,10 @@ import com.example.ui.sheets.DevicePickerBottomSheet
 import com.example.ui.sheets.KeyboardBottomSheet
 import com.example.ui.sheets.NumpadBottomSheet
 import com.example.ui.sheets.ShortcutPickerBottomSheet
+import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ObsidianBg
 
 @Composable
@@ -62,33 +71,39 @@ fun RemoteScreen(
     var showNumpadSheet by remember { mutableStateOf(false) }
     var showAppsSheet by remember { mutableStateOf(false) }
     var editingLeftShortcut by remember { mutableStateOf<Boolean?>(null) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
+    val toolsUnlocked = uiState.areToolsUnlocked
 
-    val anyModalOpen = showDevicePicker || showKeyboardSheet || showNumpadSheet ||
-        showAppsSheet || editingLeftShortcut != null
+    fun watchRewardedAd() {
+        val activity = context as? Activity
+        if (activity != null) {
+            viewModel.adMobManager.showRewardedAd(
+                activity = activity,
+                onRewardEarned = { viewModel.grantAdFreeBreak() },
+                onUnavailable = { reason -> viewModel.notifyMessage(reason) }
+            )
+        }
+    }
 
-    LaunchedEffect(anyModalOpen) {
-        viewModel.setModalOverlayOpen(anyModalOpen)
+    // A locked control was pressed -> explain and offer the rewarded ad.
+    LaunchedEffect(Unit) {
+        viewModel.unlockRequests.collect { showUnlockDialog = true }
+    }
+
+    // When the free preview / ad-free time ends, close the locked sheets (Type, Apps).
+    LaunchedEffect(toolsUnlocked) {
+        if (!toolsUnlocked) {
+            showKeyboardSheet = false
+            showAppsSheet = false
+        } else {
+            showUnlockDialog = false
+        }
     }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.autoAdTrigger.collect {
-            val activity = context as? Activity
-            if (activity != null && !uiState.isAdFreeActive) {
-                viewModel.adMobManager.showInterstitialIfReady(
-                    activity = activity,
-                    isAdFreeActive = uiState.isAdFreeActive,
-                    onCompleted = { viewModel.onAutoAdFinished() }
-                )
-            } else {
-                viewModel.onAutoAdFinished()
-            }
         }
     }
 
@@ -102,13 +117,35 @@ fun RemoteScreen(
     Scaffold(
         containerColor = ObsidianBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            // Banner is pinned to the bottom so it is always visible (not hidden below the
+            // scroll). Gap above it keeps it away from the remote buttons (no accidental taps).
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                AdMobBannerBar(
+                    isAdFreeActive = uiState.isAdFreeActive,
+                    isSdkReady = isSdkReady,
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .padding(top = 10.dp, bottom = 6.dp)
+                )
+            }
+        }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                ),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -132,24 +169,14 @@ fun RemoteScreen(
                     connectionStatus = uiState.connectionStatus,
                     statusMessage = uiState.statusMessage,
                     onReconnectClick = { viewModel.reconnectActiveTv() },
-                    onScanClick = { showDevicePicker = true },
                     onDisconnectClick = { viewModel.disconnectTv() }
                 )
 
                 AdWatchFrontCard(
                     adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
-                    autoAdCountdownSeconds = uiState.autoAdCountdownSeconds,
+                    previewRemainingSeconds = uiState.previewRemainingSeconds,
                     isRewardedAdLoading = uiState.isRewardedAdLoading,
-                    onWatchAdClick = {
-                        val activity = context as? Activity
-                        if (activity != null) {
-                            viewModel.adMobManager.showRewardedAd(
-                                activity = activity,
-                                onRewardEarned = { viewModel.grantAdFreeBreak() },
-                                onUnavailable = { reason -> viewModel.notifyMessage(reason) }
-                            )
-                        }
-                    }
+                    onWatchAdClick = { watchRewardedAd() }
                 )
 
                 QuickActionRow(
@@ -168,18 +195,16 @@ fun RemoteScreen(
                     rightShortcut = uiState.rightShortcut,
                     onKeyPress = ::triggerKey,
                     onCustomizeShortcut = { isLeft -> editingLeftShortcut = isLeft },
-                    onOpenKeyboard = { showKeyboardSheet = true },
+                    onOpenKeyboard = {
+                        if (toolsUnlocked) showKeyboardSheet = true else showUnlockDialog = true
+                    },
                     onOpenNumpad = { showNumpadSheet = true },
-                    onOpenApps = { showAppsSheet = true }
+                    onOpenApps = {
+                        if (toolsUnlocked) showAppsSheet = true else showUnlockDialog = true
+                    },
+                    toolsLocked = !toolsUnlocked
                 )
 
-                Spacer(modifier = Modifier.weight(1f, fill = false))
-
-                AdMobBannerBar(
-                    isAdFreeActive = uiState.isAdFreeActive,
-                    isSdkReady = isSdkReady,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
@@ -198,15 +223,40 @@ fun RemoteScreen(
             },
             onManualConnect = { name, ip, brand, psk ->
                 viewModel.connectManualIp(name, ip, brand, psk)
-                val activity = context as? Activity
-                if (activity != null) {
-                    viewModel.adMobManager.showInterstitialIfReady(activity, uiState.isAdFreeActive)
-                }
             },
             onRemoveSavedTv = viewModel::removeSavedTv,
             onDismiss = {
                 viewModel.stopDiscovery()
                 showDevicePicker = false
+            }
+        )
+    }
+
+    if (showUnlockDialog && !toolsUnlocked) {
+        AlertDialog(
+            onDismissRequest = { showUnlockDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text("Unlock the remote", color = TextPrimary) },
+            text = {
+                Text(
+                    "Up, Down, Left, Right, OK, Back, Home, Input, Type and Apps need a short ad. " +
+                        "Watch one to unlock everything for 30 minutes and hide the banner. " +
+                        "Power, Volume, Channel and 123 always stay free.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUnlockDialog = false
+                        watchRewardedAd()
+                    }
+                ) { Text("Watch ad", color = AmberPrimary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnlockDialog = false }) {
+                    Text("Not now", color = TextSecondary)
+                }
             }
         )
     }

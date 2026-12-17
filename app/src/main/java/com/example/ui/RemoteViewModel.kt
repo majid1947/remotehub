@@ -16,6 +16,7 @@ import com.example.model.RemoteKey
 import com.example.model.ShortcutOption
 import com.example.model.TvBrand
 import com.example.model.TvDevice
+import com.example.model.requiresUnlock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,13 +44,20 @@ data class RemoteUiState(
     val leftShortcut: ShortcutOption? = null,
     val rightShortcut: ShortcutOption? = null,
     val adFreeRemainingSeconds: Long = 0L,
-    val autoAdCountdownSeconds: Long = AdMobConfig.AUTO_AD_INTERVAL_SECONDS,
     val isRewardedAdReady: Boolean = false,
     val isRewardedAdLoading: Boolean = false,
-    val lastKeyPressed: RemoteKey? = null
+    val lastKeyPressed: RemoteKey? = null,
+    /** true once saved TVs/settings were read from disk (used to end the loading screen). */
+    val isLoaded: Boolean = false,
+    /** Seconds left of the daily free preview of the locked tools (Type, 123, Apps). */
+    val previewRemainingSeconds: Long = 0L
 ) {
     val isAdFreeActive: Boolean
         get() = adFreeRemainingSeconds > 0L
+
+    /** Type / 123 / Apps work only during the free preview or while an ad-free break is active. */
+    val areToolsUnlocked: Boolean
+        get() = isAdFreeActive || previewRemainingSeconds > 0L
 }
 
 class RemoteViewModel(
@@ -71,19 +79,45 @@ class RemoteViewModel(
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
-    private val _autoAdTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val autoAdTrigger: SharedFlow<Unit> = _autoAdTrigger.asSharedFlow()
+    /** Emitted when a locked control is pressed while the remote is locked. */
+    private val _unlockRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val unlockRequests: SharedFlow<Unit> = _unlockRequests.asSharedFlow()
 
     private var discoveryJob: Job? = null
     private var adFreeUntilMs: Long = 0L
+    private var previewUntilMs: Long = 0L
+    private var lastPreviewGrantMs: Long = 0L
     private var didAttemptAutoReconnect = false
-    private var isModalOpen = false
-    private var isAutoAdShowing = false
 
     init {
         observePreferences()
         observeAds()
         startAdTimersTicker()
+    }
+
+    /**
+     * Remaining ad-free time, never more than the stacking cap (2 hours). Capping it stops a changed phone
+     * clock (or edited saved data) from giving more than the 30 minutes that was really earned.
+     */
+    private fun remainingAdFreeSeconds(): Long =
+        ((adFreeUntilMs - System.currentTimeMillis()) / 1000L)
+            .coerceIn(0L, AdMobConfig.MAX_AD_FREE_MS / 1000L)
+
+    private fun remainingPreviewSeconds(): Long =
+        ((previewUntilMs - System.currentTimeMillis()) / 1000L)
+            .coerceIn(0L, AdMobConfig.FREE_PREVIEW_MS / 1000L)
+
+    /** Starts the free preview once per day, right after a TV connects successfully. */
+    private fun maybeStartFreePreview() {
+        val now = System.currentTimeMillis()
+        val sinceLast = now - lastPreviewGrantMs
+        if (lastPreviewGrantMs != 0L && sinceLast in 0 until AdMobConfig.FREE_PREVIEW_COOLDOWN_MS) return
+        if (lastPreviewGrantMs != 0L && sinceLast < 0L) return // clock moved back: no new preview
+        previewUntilMs = now + AdMobConfig.FREE_PREVIEW_MS
+        lastPreviewGrantMs = now
+        val until = previewUntilMs
+        viewModelScope.launch { preferencesStore.setFreePreview(until, now) }
+        _uiState.update { it.copy(previewRemainingSeconds = remainingPreviewSeconds()) }
     }
 
     private fun observePreferences() {
@@ -92,8 +126,9 @@ class RemoteViewModel(
                 val activeTv = prefs.savedTvs.firstOrNull { it.id == prefs.activeTvId }
                     ?: prefs.savedTvs.firstOrNull()
                 adFreeUntilMs = prefs.adFreeUntilEpochMs
-                val remainingSec = ((adFreeUntilMs - System.currentTimeMillis()) / 1000L)
-                    .coerceAtLeast(0L)
+                previewUntilMs = prefs.previewUntilEpochMs
+                lastPreviewGrantMs = prefs.lastPreviewGrantEpochMs
+                val remainingSec = remainingAdFreeSeconds()
 
                 _uiState.update { state ->
                     state.copy(
@@ -103,7 +138,9 @@ class RemoteViewModel(
                         autoReconnect = prefs.autoReconnect,
                         leftShortcut = prefs.leftShortcut,
                         rightShortcut = prefs.rightShortcut,
-                        adFreeRemainingSeconds = remainingSec
+                        adFreeRemainingSeconds = remainingSec,
+                        previewRemainingSeconds = remainingPreviewSeconds(),
+                        isLoaded = true
                     )
                 }
 
@@ -132,46 +169,20 @@ class RemoteViewModel(
         viewModelScope.launch {
             while (true) {
                 delay(1000L)
-                val remainingFreeSec = ((adFreeUntilMs - System.currentTimeMillis()) / 1000L)
-                    .coerceAtLeast(0L)
-
-                if (remainingFreeSec > 0L) {
+                val remainingFreeSec = remainingAdFreeSeconds()
+                val remainingPreviewSec = remainingPreviewSeconds()
+                val state = _uiState.value
+                if (state.adFreeRemainingSeconds != remainingFreeSec ||
+                    state.previewRemainingSeconds != remainingPreviewSec
+                ) {
                     _uiState.update {
                         it.copy(
                             adFreeRemainingSeconds = remainingFreeSec,
-                            autoAdCountdownSeconds = AdMobConfig.AUTO_AD_INTERVAL_SECONDS
+                            previewRemainingSeconds = remainingPreviewSec
                         )
-                    }
-                } else {
-                    val currentAuto = _uiState.value.autoAdCountdownSeconds
-                    if (!isModalOpen && !isAutoAdShowing) {
-                        val nextAuto = (currentAuto - 1L).coerceAtLeast(0L)
-                        _uiState.update {
-                            it.copy(
-                                adFreeRemainingSeconds = 0L,
-                                autoAdCountdownSeconds = nextAuto
-                            )
-                        }
-                        if (nextAuto == 0L) {
-                            isAutoAdShowing = true
-                            _autoAdTrigger.tryEmit(Unit)
-                        }
-                    } else if (_uiState.value.adFreeRemainingSeconds != 0L) {
-                        _uiState.update { it.copy(adFreeRemainingSeconds = 0L) }
                     }
                 }
             }
-        }
-    }
-
-    fun setModalOverlayOpen(open: Boolean) {
-        isModalOpen = open
-    }
-
-    fun onAutoAdFinished() {
-        isAutoAdShowing = false
-        _uiState.update {
-            it.copy(autoAdCountdownSeconds = AdMobConfig.AUTO_AD_INTERVAL_SECONDS)
         }
     }
 
@@ -247,6 +258,7 @@ class RemoteViewModel(
                         }
                     )
                 }
+                maybeStartFreePreview()
                 if (!silent) {
                     _events.tryEmit("Connected to ${connectedDevice.name}")
                 }
@@ -342,7 +354,14 @@ class RemoteViewModel(
                             statusMessage = "Connected • ${activeTv.ipAddress}"
                         )
                     }
+                    maybeStartFreePreview()
                 }
+            }
+
+            // Locked controls (Up/Down/Left/Right/OK/Back/Home/Input) need the free preview or an ad.
+            if (key.requiresUnlock() && !_uiState.value.areToolsUnlocked) {
+                _unlockRequests.tryEmit(Unit)
+                return@launch
             }
 
             when (val res = connectionManager.sendKey(key)) {
@@ -371,6 +390,10 @@ class RemoteViewModel(
 
     fun sendKeyboardText(text: String) {
         if (text.isBlank()) return
+        if (!_uiState.value.areToolsUnlocked) {
+            _unlockRequests.tryEmit(Unit)
+            return
+        }
         viewModelScope.launch {
             when (val res = connectionManager.sendText(text)) {
                 is CommandDispatchResult.Sent -> _events.tryEmit("Sent to TV")
@@ -403,19 +426,17 @@ class RemoteViewModel(
     }
 
     fun grantAdFreeBreak() {
-        val until = System.currentTimeMillis() + AdMobConfig.AD_FREE_DURATION_MS
+        // Stack on top of any time left, capped at MAX_AD_FREE_MS.
+        val now = System.currentTimeMillis()
+        val base = maxOf(now, adFreeUntilMs)
+        val until = minOf(base + AdMobConfig.AD_FREE_DURATION_MS, now + AdMobConfig.MAX_AD_FREE_MS)
         adFreeUntilMs = until
-        isAutoAdShowing = false
         viewModelScope.launch {
             preferencesStore.setAdFreeUntil(until)
         }
         _uiState.update {
-            it.copy(
-                adFreeRemainingSeconds = AdMobConfig.AD_FREE_DURATION_MS / 1000L,
-                autoAdCountdownSeconds = AdMobConfig.AUTO_AD_INTERVAL_SECONDS
-            )
+            it.copy(adFreeRemainingSeconds = remainingAdFreeSeconds())
         }
-        _events.tryEmit("Ad breaks paused for 30 minutes!")
     }
 
     fun notifyMessage(msg: String) {

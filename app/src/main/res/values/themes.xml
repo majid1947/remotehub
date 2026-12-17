@@ -5,4 +5,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Shown by the system the instant the app is tapped, so there is no black flash.
+         Switches to Theme.TvRemote once the first frame is ready. -->
+    <style name="Theme.TvRemote.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0B0C0E</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_remote_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.TvRemote</item>
+    </style>
 </resources>

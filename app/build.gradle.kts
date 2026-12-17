@@ -19,6 +19,16 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    // SHA-256 fingerprint(s) of the certificate(s) that sign the real app, comma separated
+    // (Play App Signing key + your upload key). Empty = signature check is skipped.
+    // Pass with -PexpectedCertSha256=AA:BB:... or the EXPECTED_CERT_SHA256 env variable.
+    val expectedCert = (
+      (project.findProperty("expectedCertSha256") as String?)
+        ?: System.getenv("EXPECTED_CERT_SHA256")
+        ?: ""
+      ).replace("\"", "").trim()
+    buildConfigField("String", "EXPECTED_CERT_SHA256", "\"$expectedCert\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -43,7 +53,9 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      // R8 obfuscation + shrinking: makes copying / reverse-engineering the app much harder.
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -98,6 +110,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)

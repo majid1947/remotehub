@@ -27,7 +27,9 @@ data class UserPreferences(
     val autoReconnect: Boolean = true,
     val leftShortcut: ShortcutOption? = null,
     val rightShortcut: ShortcutOption? = null,
-    val adFreeUntilEpochMs: Long = 0L
+    val adFreeUntilEpochMs: Long = 0L,
+    val previewUntilEpochMs: Long = 0L,
+    val lastPreviewGrantEpochMs: Long = 0L
 )
 
 class PreferencesStore(private val context: Context) {
@@ -47,6 +49,8 @@ class PreferencesStore(private val context: Context) {
         val LEFT_SHORTCUT = stringPreferencesKey("left_shortcut")
         val RIGHT_SHORTCUT = stringPreferencesKey("right_shortcut")
         val AD_FREE_UNTIL_MS = longPreferencesKey("ad_free_until_epoch_ms")
+        val PREVIEW_UNTIL_MS = longPreferencesKey("preview_until_epoch_ms")
+        val LAST_PREVIEW_GRANT_MS = longPreferencesKey("last_preview_grant_epoch_ms")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.tvRemoteDataStore.data.map { prefs ->
@@ -68,7 +72,9 @@ class PreferencesStore(private val context: Context) {
             rightShortcut = prefs[Keys.RIGHT_SHORTCUT]?.let { name ->
                 ShortcutOption.entries.firstOrNull { it.name == name }
             },
-            adFreeUntilEpochMs = prefs[Keys.AD_FREE_UNTIL_MS] ?: 0L
+            adFreeUntilEpochMs = prefs[Keys.AD_FREE_UNTIL_MS] ?: 0L,
+            previewUntilEpochMs = prefs[Keys.PREVIEW_UNTIL_MS] ?: 0L,
+            lastPreviewGrantEpochMs = prefs[Keys.LAST_PREVIEW_GRANT_MS] ?: 0L
         )
     }
 
@@ -129,6 +135,13 @@ class PreferencesStore(private val context: Context) {
     suspend fun setAdFreeUntil(epochMs: Long) {
         context.tvRemoteDataStore.edit { prefs ->
             prefs[Keys.AD_FREE_UNTIL_MS] = epochMs
+        }
+    }
+
+    suspend fun setFreePreview(untilEpochMs: Long, grantedAtEpochMs: Long) {
+        context.tvRemoteDataStore.edit { prefs ->
+            prefs[Keys.PREVIEW_UNTIL_MS] = untilEpochMs
+            prefs[Keys.LAST_PREVIEW_GRANT_MS] = grantedAtEpochMs
         }
     }
 

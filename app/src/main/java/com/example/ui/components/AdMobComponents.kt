@@ -33,6 +33,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -74,12 +76,17 @@ import java.util.Locale
 @Composable
 fun AdWatchFrontCard(
     adFreeRemainingSeconds: Long,
-    autoAdCountdownSeconds: Long,
+    previewRemainingSeconds: Long,
     isRewardedAdLoading: Boolean,
     onWatchAdClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isAdFree = adFreeRemainingSeconds > 0L
+    val isPreview = !isAdFree && previewRemainingSeconds > 0L
+    // Opt-in only: the user can keep stacking 30-minute breaks up to the daily-friendly cap.
+    val canExtend = isAdFree &&
+        adFreeRemainingSeconds + AdMobConfig.AD_FREE_DURATION_MS / 1000L <=
+        AdMobConfig.MAX_AD_FREE_MS / 1000L
 
     Surface(
         modifier = modifier
@@ -130,7 +137,11 @@ fun AdWatchFrontCard(
 
                     Column {
                         Text(
-                            text = if (isAdFree) "30-Min Ad-Free Active" else "Watch Ad • 30 Min Ad-Free",
+                            text = when {
+                                isAdFree -> "Unlocked & Ad-Free"
+                                isPreview -> "Free preview active"
+                                else -> "Unlock the full remote"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary
                         )
@@ -145,12 +156,15 @@ fun AdWatchFrontCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = if (isAdFree) {
-                                    "All ad breaks paused"
-                                } else {
-                                    val autoMins = autoAdCountdownSeconds / 60L
-                                    val autoSecs = autoAdCountdownSeconds % 60L
-                                    String.format(Locale.US, "Next auto ad in %02d:%02d", autoMins, autoSecs)
+                                text = when {
+                                    isAdFree -> "Banner hidden • tools unlocked"
+                                    isPreview -> String.format(
+                                        Locale.US,
+                                        "%02d:%02d left • then watch an ad",
+                                        previewRemainingSeconds / 60L,
+                                        previewRemainingSeconds % 60L
+                                    )
+                                    else -> "Watch 1 short ad • 30 min unlocked, no banner"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isAdFree) ConnectedGreen else TextSecondary
@@ -206,7 +220,7 @@ fun AdWatchFrontCard(
             }
 
             if (isAdFree) {
-                val totalSeconds = (AdMobConfig.AD_FREE_DURATION_MS / 1000L).toFloat()
+                val totalSeconds = (AdMobConfig.MAX_AD_FREE_MS / 1000L).toFloat()
                 val progress = (adFreeRemainingSeconds.toFloat() / totalSeconds).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { progress },
@@ -217,6 +231,19 @@ fun AdWatchFrontCard(
                     color = ConnectedGreen,
                     trackColor = ConnectedGreen.copy(alpha = 0.18f)
                 )
+                if (canExtend) {
+                    TextButton(
+                        onClick = onWatchAdClick,
+                        enabled = !isRewardedAdLoading,
+                        modifier = Modifier.testTag("extend_ad_free_button")
+                    ) {
+                        Text(
+                            text = if (isRewardedAdLoading) "Loading" else "Watch ad again • +30 min",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AmberPrimary
+                        )
+                    }
+                }
             }
         }
     }
@@ -237,6 +264,7 @@ fun AdMobBannerBar(
         modifier = modifier
     ) {
         val context = LocalContext.current
+        val screenWidthDp = LocalConfiguration.current.screenWidthDp
         val lifecycleOwner = LocalLifecycleOwner.current
         var adLoaded by remember { mutableStateOf(false) }
         var adFailed by remember { mutableStateOf(false) }
@@ -265,7 +293,12 @@ fun AdMobBannerBar(
                 } else {
                     val adView = remember(context) {
                         AdView(context).apply {
-                            setAdSize(AdSize.BANNER)
+                            setAdSize(
+                                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                                    context,
+                                    (screenWidthDp - 36).coerceIn(320, 600)
+                                )
+                            )
                             adUnitId = AdMobConfig.BANNER_AD_UNIT_ID
                             adListener = object : AdListener() {
                                 override fun onAdLoaded() {

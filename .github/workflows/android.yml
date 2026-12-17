@@ -12,6 +12,9 @@ jobs:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
       STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      # Repository variable (Settings > Secrets and variables > Actions > Variables):
+      # SHA-256 of your signing certificate(s), comma separated. Leave unset to skip the check.
+      EXPECTED_CERT_SHA256: ${{ vars.EXPECTED_CERT_SHA256 }}
     steps:
       - uses: actions/checkout@v4
 

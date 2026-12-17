@@ -1,8 +1,10 @@
 package com.example
 
 import com.example.data.ads.AdMobConfig
+import com.example.model.RemoteKey
 import com.example.model.ShortcutOption
 import com.example.model.TvBrand
+import com.example.model.requiresUnlock
 import com.example.ui.RemoteUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +27,6 @@ class TvRemoteUnitTest {
     fun remoteUiState_adFreeAndAutoAdDefaults() {
         val defaultState = RemoteUiState()
         assertFalse(defaultState.isAdFreeActive)
-        assertEquals(AdMobConfig.AUTO_AD_INTERVAL_SECONDS, defaultState.autoAdCountdownSeconds)
 
         val adFreeState = RemoteUiState(adFreeRemainingSeconds = 1800L)
         assertTrue(adFreeState.isAdFreeActive)
@@ -35,9 +36,33 @@ class TvRemoteUnitTest {
     fun adMobConfig_usesGoogleTestIdsAnd30MinBreak() {
         assertTrue(AdMobConfig.BANNER_AD_UNIT_ID.startsWith("ca-app-pub-"))
         assertTrue(AdMobConfig.REWARDED_AD_UNIT_ID.startsWith("ca-app-pub-"))
-        assertTrue(AdMobConfig.INTERSTITIAL_AD_UNIT_ID.startsWith("ca-app-pub-"))
         assertEquals(30 * 60 * 1000L, AdMobConfig.AD_FREE_DURATION_MS)
-        assertEquals(60L, AdMobConfig.AUTO_AD_INTERVAL_SECONDS)
+        assertEquals(2 * 60 * 60 * 1000L, AdMobConfig.MAX_AD_FREE_MS)
         assertTrue(ShortcutOption.entries.isNotEmpty())
+    }
+
+    @Test
+    fun remoteUiState_startsInLoadingState() {
+        // The branded loading screen stays up until saved settings have been read.
+        assertFalse(RemoteUiState().isLoaded)
+        assertTrue(RemoteUiState(isLoaded = true).isLoaded)
+    }
+
+    @Test
+    fun lockedKeys_navigationLocked_butPowerVolumeAndNumbersFree() {
+        assertTrue(RemoteKey.UP.requiresUnlock())
+        assertTrue(RemoteKey.BACK.requiresUnlock())
+        assertTrue(RemoteKey.HOME.requiresUnlock())
+        assertTrue(RemoteKey.OK.requiresUnlock())
+        assertFalse(RemoteKey.POWER.requiresUnlock())
+        assertFalse(RemoteKey.VOL_UP.requiresUnlock())
+        assertFalse(RemoteKey.NUM_5.requiresUnlock())
+    }
+
+    @Test
+    fun toolsUnlocked_onlyDuringPreviewOrAdFree() {
+        assertFalse(RemoteUiState().areToolsUnlocked)
+        assertTrue(RemoteUiState(previewRemainingSeconds = 60L).areToolsUnlocked)
+        assertTrue(RemoteUiState(adFreeRemainingSeconds = 60L).areToolsUnlocked)
     }
 }

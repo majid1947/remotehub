@@ -6,6 +6,7 @@ import com.example.data.prefs.PreferencesStore
 import com.example.data.tv.IrTransmitter
 import com.example.data.tv.TvConnectionManager
 import com.example.data.tv.TvDiscoveryManager
+import com.example.security.AppIntegrity
 
 class AppContainer(application: Application) {
     val preferencesStore = PreferencesStore(application)
@@ -22,6 +23,9 @@ class TvRemoteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        container.adMobManager.initialize()
+        // A re-signed / cloned copy never initialises ads under your AdMob account.
+        if (AppIntegrity.isTrusted(this)) {
+            container.adMobManager.initialize()
+        }
     }
 }
