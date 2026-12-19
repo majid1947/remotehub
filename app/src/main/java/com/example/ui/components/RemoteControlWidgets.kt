@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -79,6 +81,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import com.example.data.ads.AdMobConfig
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.ConnectionStatus
 import com.example.model.ControlMode
@@ -111,12 +116,15 @@ fun TopTvSelectorBar(
     connectionStatus: ConnectionStatus,
     onChooseTvClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    adFreeRemainingSeconds: Long = 0L,
+    onAdFreeClick: () -> Unit = {},
+    onDisconnectClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Surface(
             modifier = Modifier
@@ -202,13 +210,37 @@ fun TopTvSelectorBar(
                     }
                 }
 
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
+                if (connectionStatus == ConnectionStatus.CONNECTED) {
+                    // The old green "Ready" banner is gone; disconnect lives here instead.
+                    IconButton(
+                        onClick = onDisconnectClick,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("disconnect_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LinkOff,
+                            contentDescription = "Disconnect TV",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
+        }
+
+        if (adFreeRemainingSeconds > 0L) {
+            AdFreeTimerBadge(
+                remainingSeconds = adFreeRemainingSeconds,
+                onClick = onAdFreeClick
+            )
         }
 
         Surface(
@@ -231,6 +263,42 @@ fun TopTvSelectorBar(
                 )
             }
         }
+    }
+}
+
+/** Small circle with a countdown ring, shown while ad-free mode is active. Tap for details. */
+@Composable
+fun AdFreeTimerBadge(
+    remainingSeconds: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val total = (AdMobConfig.MAX_AD_FREE_MS / 1000L).toFloat()
+    val progress = (remainingSeconds.toFloat() / total).coerceIn(0f, 1f)
+    val minutes = remainingSeconds / 60L
+    val seconds = remainingSeconds % 60L
+    Box(
+        modifier = modifier
+            .size(54.dp)
+            .clip(CircleShape)
+            .background(SurfaceCard)
+            .clickable(onClick = onClick)
+            .testTag("ad_free_timer_badge"),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.size(50.dp),
+            color = ConnectedGreen,
+            trackColor = ConnectedGreen.copy(alpha = 0.18f),
+            strokeWidth = 3.dp
+        )
+        Text(
+            text = String.format(Locale.US, "%d:%02d", minutes, seconds),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = ConnectedGreen,
+            maxLines = 1
+        )
     }
 }
 
@@ -382,7 +450,8 @@ fun ConnectionStatusBanner(
 fun QuickActionRow(
     onKeyPress: (RemoteKey) -> Unit,
     modifier: Modifier = Modifier,
-    onVoiceClick: () -> Unit = {}
+    onVoiceClick: () -> Unit = {},
+    onCastClick: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -426,6 +495,13 @@ fun QuickActionRow(
             contentDescription = "Voice command",
             testTag = "btn_voice",
             onClick = onVoiceClick
+        )
+        RoundRemoteButton(
+            icon = Icons.Rounded.Cast,
+            label = "Cast",
+            contentDescription = "Cast phone screen to TV",
+            testTag = "btn_cast",
+            onClick = onCastClick
         )
     }
 }
@@ -539,9 +615,9 @@ fun NavigationPadSection(
                         .background(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF1F2229),
-                                    Color(0xFF15171C),
-                                    Color(0xFF101216)
+                                    Color(0xFF1B2342),
+                                    Color(0xFF121A33),
+                                    Color(0xFF0D1226)
                                 )
                             )
                         )
@@ -649,14 +725,23 @@ fun NavigationPadSection(
                             )
                             .testTag("dpad_ok"),
                         shape = CircleShape,
-                        color = AmberGlowCenter,
-                        border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                        color = AmberPrimary,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFFA99DFF), AmberPrimaryPressed)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = stringResource(R.string.ok),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = ObsidianBg
+                                color = Color.White
                             )
                         }
                     }
@@ -673,7 +758,7 @@ fun NavigationPadSection(
                         .clip(RoundedCornerShape(38.dp))
                         .background(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF1D2027), Color(0xFF121419))
+                                colors = listOf(Color(0xFF1A2444), Color(0xFF0F1630))
                             )
                         )
                         .border(1.dp, SurfaceBorder, RoundedCornerShape(38.dp))

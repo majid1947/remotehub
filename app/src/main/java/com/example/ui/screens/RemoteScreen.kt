@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.ConnectionStatus
 import com.example.model.RemoteKey
 import com.example.ui.RemoteViewModel
 import com.example.ui.components.AdMobBannerBar
@@ -63,6 +64,7 @@ import com.example.ui.sheets.DevicePickerBottomSheet
 import com.example.ui.sheets.KeyboardBottomSheet
 import com.example.ui.sheets.NumpadBottomSheet
 import com.example.ui.sheets.ShortcutPickerBottomSheet
+import com.example.ui.sheets.CastBottomSheet
 import com.example.ui.sheets.PairingBottomSheet
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.SurfaceCard
@@ -87,6 +89,8 @@ fun RemoteScreen(
     var showAppsSheet by remember { mutableStateOf(false) }
     var editingLeftShortcut by remember { mutableStateOf<Boolean?>(null) }
     var showUnlockDialog by remember { mutableStateOf(false) }
+    var showAdFreeDialog by remember { mutableStateOf(false) }
+    var showCastSheet by remember { mutableStateOf(false) }
     val toolsUnlocked = uiState.areToolsUnlocked
 
     fun watchRewardedAd() {
@@ -128,7 +132,16 @@ fun RemoteScreen(
             val heard = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 .orEmpty()
-            viewModel.handleVoiceResults(heard)
+            if (heard.isEmpty()) {
+                viewModel.notifyMessage("Didn't catch that. Try again.")
+            } else {
+                viewModel.handleVoiceResults(heard)
+            }
+        } else {
+            // The phone's voice screen closed without a result (cancelled, no mic
+            // permission at the OS level, or no network) - previously this showed
+            // nothing at all, which looked like the button did nothing.
+            viewModel.notifyMessage("Voice search was closed. Try again, or check the phone's microphone permission.")
         }
     }
 
@@ -254,27 +267,39 @@ fun RemoteScreen(
                     activeTv = uiState.activeTv,
                     connectionStatus = uiState.connectionStatus,
                     onChooseTvClick = { showDevicePicker = true },
-                    onSettingsClick = onNavigateToSettings
-                )
-
-                ConnectionStatusBanner(
-                    activeTv = uiState.activeTv,
-                    connectionStatus = uiState.connectionStatus,
-                    statusMessage = uiState.statusMessage,
-                    onReconnectClick = { viewModel.reconnectActiveTv() },
+                    onSettingsClick = onNavigateToSettings,
+                    adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
+                    onAdFreeClick = { showAdFreeDialog = true },
                     onDisconnectClick = { viewModel.disconnectTv() }
                 )
 
-                AdWatchFrontCard(
-                    adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
-                    previewRemainingSeconds = uiState.previewRemainingSeconds,
-                    isRewardedAdLoading = uiState.isRewardedAdLoading,
-                    onWatchAdClick = { watchRewardedAd() }
-                )
+                // The TV name + status already sit in the bar above, so the extra green
+                // "Ready" banner is no longer shown while connected.
+                if (uiState.connectionStatus != ConnectionStatus.CONNECTED) {
+                    ConnectionStatusBanner(
+                        activeTv = uiState.activeTv,
+                        connectionStatus = uiState.connectionStatus,
+                        statusMessage = uiState.statusMessage,
+                        onReconnectClick = { viewModel.reconnectActiveTv() },
+                        onDisconnectClick = { viewModel.disconnectTv() }
+                    )
+                }
+
+                // After a rewarded ad the big card disappears; a small timer circle in the
+                // top bar shows the remaining ad-free time instead.
+                if (!uiState.isAdFreeActive) {
+                    AdWatchFrontCard(
+                        adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
+                        previewRemainingSeconds = uiState.previewRemainingSeconds,
+                        isRewardedAdLoading = uiState.isRewardedAdLoading,
+                        onWatchAdClick = { watchRewardedAd() }
+                    )
+                }
 
                 QuickActionRow(
                     onKeyPress = ::triggerKey,
                     onVoiceClick = { startVoiceControl() },
+                    onCastClick = { showCastSheet = true },
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
 
@@ -377,6 +402,51 @@ fun RemoteScreen(
             onSubmitCode = { code -> viewModel.submitPairingCode(code) },
             onRetry = { viewModel.startPairing(prompt.device) },
             onDismiss = { viewModel.dismissPairing() }
+        )
+    }
+
+    if (showCastSheet) {
+        CastBottomSheet(
+            activeTv = uiState.activeTv,
+            onDismiss = { showCastSheet = false }
+        )
+    }
+
+    if (showAdFreeDialog && uiState.isAdFreeActive) {
+        val remaining = uiState.adFreeRemainingSeconds
+        val canExtend = remaining + com.example.data.ads.AdMobConfig.AD_FREE_DURATION_MS / 1000L <=
+            com.example.data.ads.AdMobConfig.MAX_AD_FREE_MS / 1000L
+        AlertDialog(
+            onDismissRequest = { showAdFreeDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text("Ad-free mode", color = TextPrimary) },
+            text = {
+                Text(
+                    String.format(
+                        java.util.Locale.US,
+                        "%d:%02d left. No banner and all controls unlocked.%s",
+                        remaining / 60L,
+                        remaining % 60L,
+                        if (canExtend) "" else " You have reached the maximum of 2 hours."
+                    ),
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                if (canExtend) {
+                    TextButton(
+                        onClick = {
+                            showAdFreeDialog = false
+                            watchRewardedAd()
+                        }
+                    ) { Text("Watch ad • +30 min", color = AmberPrimary) }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdFreeDialog = false }) {
+                    Text("Close", color = TextSecondary)
+                }
+            }
         )
     }
 

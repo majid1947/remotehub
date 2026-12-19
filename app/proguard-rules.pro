@@ -1,4 +1,4 @@
-# ---- Remote Hub release rules (R8 is enabled for release builds) ----
+# ---- Remotio release rules (R8 is enabled for release builds) ----
 
 # Readable crash stack traces in Play Console, original file names hidden.
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod

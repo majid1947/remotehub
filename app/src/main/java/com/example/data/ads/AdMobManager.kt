@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
  */
 object AdMobConfig {
     // Debug builds always use Google's test units so you never click your own real ads.
-    // Release builds use the real Remote Hub units.
+    // Release builds use the real Remotio units.
     private const val TEST_BANNER = "ca-app-pub-3940256099942544/6300978111"
     private const val TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
     private const val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"

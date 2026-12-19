@@ -21,7 +21,7 @@ View your app in AI Studio: https://ai.studio/apps/f8b1ce63-21e4-4e8c-be72-6d712
 6. Run the app on an emulator or physical device
 7. If you have already published your app in AI Studio, please [request upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756#zippy=%2Crequest-an-upload-key-reset) in Google Play Console.
 
-## Remote Hub – release & security notes
+## Remotio – release & security notes
 
 - **Launch screen:** system splash (logo on dark background) -> in-app loading page with logo,
   app name and progress bar -> remote screen. Edit `ui/screens/LoadingScreen.kt` and

@@ -1,4 +1,4 @@
-# Remote Hub - what is new
+# Remotio - what is new
 
 **App**
 - New adaptive launcher icon (vector) and Play Store icon (512x512).
@@ -20,7 +20,7 @@
 **Everyday use**
 - Phone volume buttons change the TV volume while the app is open (Settings: "Phone Volume Buttons" on/off).
 - Short 3-step guide on first launch (shown once).
-- One-time, neutral "Rate Remote Hub" request after about 80 successful key presses; never shown again.
+- One-time, neutral "Rate Remotio" request after about 80 successful key presses; never shown again.
 - Settings > Help & Feedback: "Send feedback" (opens e-mail to the developer with app/phone info) and "Rate this app".
 
 **Ads & unlock**
@@ -33,3 +33,18 @@
 - Anti-clone / anti-tamper check (`EXPECTED_CERT_SHA256`), backups disabled, TV certificate checks limited to the home network.
 
 Note: this build was assembled without an Android SDK, so run the GitHub Actions build and test on a real phone and TV before publishing.
+
+**UI cleanup**
+- Removed the green "Ready / Connected" banner (the TV name and status are already in the top bar). Disconnect is now the small link-off icon inside the top bar.
+- After a rewarded ad the large "Ad-free mode" card disappears; a small countdown circle appears in the top bar. Tap it to see the time left or to watch another ad (+30 min).
+
+**New look (Aurora theme)**
+- New colour style: deep navy background, violet accent, mint "connected" colour, coral power button, violet gradient OK button.
+- New launcher / Play Store icon in the same colours.
+
+**Cast (screen mirroring)**
+- New "Cast" button on the dashboard and "Cast phone screen to TV" in Settings. It shows TV-specific steps and opens the phone's Cast / Smart View panel.
+
+**New name and icon**
+- The app is now called **Remotio** (Play Store title: "Remotio: TV Remote & Cast"). The package ID (`com.majid.tvremotehub`) is unchanged so Play Store updates keep working.
+- New icon showing a TV screen with cast waves and a remote together.

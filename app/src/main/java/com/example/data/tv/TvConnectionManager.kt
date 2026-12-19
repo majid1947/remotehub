@@ -309,7 +309,7 @@ class TvConnectionManager(
         useSsl: Boolean,
         onClientKeyUpdated: (String) -> Unit
     ): Boolean {
-        val appNameB64 = Base64.encodeToString("Remote Hub".toByteArray(), Base64.NO_WRAP)
+        val appNameB64 = Base64.encodeToString("Remotio".toByteArray(), Base64.NO_WRAP)
         val scheme = if (useSsl) "wss" else "ws"
         val port = if (useSsl) 8002 else 8001
         val tokenParam = device.clientKey?.let { "&token=$it" }.orEmpty()
@@ -814,7 +814,7 @@ class TvConnectionManager(
                     put(
                         JSONObject().apply {
                             put("clientid", clientId)
-                            put("nickname", "Remote Hub")
+                            put("nickname", "Remotio")
                             put("level", "private")
                         }
                     )
@@ -824,7 +824,7 @@ class TvConnectionManager(
                                 JSONObject().apply {
                                     put("clientid", clientId)
                                     put("value", "yes")
-                                    put("nickname", "Remote Hub")
+                                    put("nickname", "Remotio")
                                     put("function", "WOL")
                                 }
                             )

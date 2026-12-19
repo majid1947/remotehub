@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OndemandVideo
@@ -378,6 +379,18 @@ fun SettingsScreen(
                     testTag = "toggle_volume_buttons"
                 )
 
+                val castContext = androidx.compose.ui.platform.LocalContext.current
+                SettingsActionCard(
+                    icon = Icons.Rounded.Cast,
+                    title = "Cast phone screen to TV",
+                    subtitle = "Mirror what you see on your phone on the TV screen",
+                    onClick = {
+                        if (!com.example.cast.CastLauncher.openPhoneCast(castContext)) {
+                            viewModel.notifyMessage("Swipe down from the top of your screen and tap Cast, Smart View or Screen Cast.")
+                        }
+                    }
+                )
+
                 Text(
                     text = "HELP & FEEDBACK",
                     style = MaterialTheme.typography.labelSmall,
@@ -399,7 +412,7 @@ fun SettingsScreen(
                 SettingsActionCard(
                     icon = Icons.Outlined.Info,
                     title = "Rate this app",
-                    subtitle = "Open Remote Hub on Google Play",
+                    subtitle = "Open Remotio on Google Play",
                     onClick = { openPlayStorePage(feedbackContext) }
                 )
 
@@ -574,7 +587,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "Remote Hub is an independent app and is not affiliated with, endorsed by, or sponsored by Samsung, LG, Sony, Roku, Xiaomi, Amazon, Google, TCL, Hisense, or any other TV manufacturer. All brand names and trademarks belong to their respective owners and are used only to describe compatibility.",
+                    text = "Remotio is an independent app and is not affiliated with, endorsed by, or sponsored by Samsung, LG, Sony, Roku, Xiaomi, Amazon, Google, TCL, Hisense, or any other TV manufacturer. All brand names and trademarks belong to their respective owners and are used only to describe compatibility.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted
                 )

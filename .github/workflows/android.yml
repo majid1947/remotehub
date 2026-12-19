@@ -1,4 +1,4 @@
-name: Build Remote Hub
+name: Build Remotio
 
 on:
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: remote-hub-debug-apk
+          name: remotio-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
       # Release steps run only when the signing secrets are added in GitHub
@@ -61,12 +61,12 @@ jobs:
         if: env.KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: remote-hub-release-aab
+          name: remotio-release-aab
           path: app/build/outputs/bundle/release/*.aab
 
       - name: Upload release APK
         if: env.KEYSTORE_BASE64 != ''
         uses: actions/upload-artifact@v4
         with:
-          name: remote-hub-release-apk
+          name: remotio-release-apk
           path: app/build/outputs/apk/release/*.apk

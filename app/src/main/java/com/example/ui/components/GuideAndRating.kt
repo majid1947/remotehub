@@ -60,13 +60,13 @@ fun sendFeedbackEmail(context: Context): Boolean {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }.getOrNull() ?: "?"
     val body = "\n\n---\nPlease write your message above this line.\n" +
-        "App: Remote Hub $version\n" +
+        "App: Remotio $version\n" +
         "Phone: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
         "Android: ${Build.VERSION.RELEASE}"
     val intent = Intent(Intent.ACTION_SENDTO).apply {
         data = Uri.parse("mailto:")
         putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
-        putExtra(Intent.EXTRA_SUBJECT, "Remote Hub feedback")
+        putExtra(Intent.EXTRA_SUBJECT, "Remotio feedback")
         putExtra(Intent.EXTRA_TEXT, body)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
@@ -109,7 +109,7 @@ fun OnboardingGuideDialog(onFinish: () -> Unit) {
     AlertDialog(
         onDismissRequest = {},
         containerColor = SurfaceCard,
-        title = { Text("Welcome to Remote Hub", color = TextPrimary) },
+        title = { Text("Welcome to Remotio", color = TextPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -140,7 +140,7 @@ fun RatePromptDialog(onRate: () -> Unit, onLater: () -> Unit) {
     AlertDialog(
         onDismissRequest = onLater,
         containerColor = SurfaceCard,
-        title = { Text("Rate Remote Hub", color = TextPrimary) },
+        title = { Text("Rate Remotio", color = TextPrimary) },
         text = {
             Text(
                 "Your rating on Google Play helps other people find the app. It takes a few seconds.",

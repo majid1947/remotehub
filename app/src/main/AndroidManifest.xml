@@ -26,6 +26,8 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <package android:name="com.samsung.android.smartmirroring" />
+        <package android:name="com.milink.service" />
     </queries>
 
     <uses-feature
@@ -47,7 +49,7 @@
         android:theme="@style/Theme.TvRemote"
         android:usesCleartextTraffic="true">
 
-        <!-- Google AdMob Application ID (Remote Hub production App ID) -->
+        <!-- Google AdMob Application ID (Remotio production App ID) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-1859987896448977~6795923615" />

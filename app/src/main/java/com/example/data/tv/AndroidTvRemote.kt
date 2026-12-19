@@ -75,7 +75,7 @@ internal object AtvIdentity {
                 KeyProperties.SIGNATURE_PADDING_RSA_PKCS1,
                 KeyProperties.SIGNATURE_PADDING_RSA_PSS
             )
-            .setCertificateSubject(X500Principal("CN=Remote Hub"))
+            .setCertificateSubject(X500Principal("CN=Remotio"))
             .setCertificateSerialNumber(BigInteger.valueOf(now))
             .setCertificateNotBefore(Date(now - 24L * 3600L * 1000L))
             .setCertificateNotAfter(Date(now + 20L * 365L * 24L * 3600L * 1000L))
@@ -349,7 +349,7 @@ internal class AtvPairingSession private constructor(
                     pairingMessage {
                         message(10) {
                             string(1, "atvremote")
-                            string(2, "Remote Hub")
+                            string(2, "Remotio")
                         }
                     },
                     expectField = 11
@@ -439,8 +439,8 @@ internal class AtvRemoteSession private constructor(private val socket: SSLSocke
         message(1) {
             int(1, 622)
             message(2) {
-                string(1, "Remote Hub")
-                string(2, "Remote Hub")
+                string(1, "Remotio")
+                string(2, "Remotio")
                 int(3, 1)
                 string(4, "1")
                 string(5, "androidtv-remote")
