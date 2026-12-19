@@ -93,6 +93,7 @@ import com.example.model.TvDevice
 import com.example.ui.theme.AmberGlowCenter
 import com.example.ui.theme.AmberGlowOuter
 import com.example.ui.theme.AmberPrimary
+import com.example.ui.theme.AmberPrimaryPressed
 import com.example.ui.theme.ConnectedGreen
 import com.example.ui.theme.ConnectedGreenBg
 import com.example.ui.theme.ObsidianBg
