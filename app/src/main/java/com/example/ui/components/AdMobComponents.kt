@@ -138,9 +138,9 @@ fun AdWatchFrontCard(
                     Column {
                         Text(
                             text = when {
-                                isAdFree -> "Ad-free mode"
+                                isAdFree -> "Pop-up ads off"
                                 isPreview -> "Free preview active"
-                                else -> "Remove ads for 30 minutes"
+                                else -> "Stop pop-up ads for 30 minutes"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary
@@ -157,14 +157,14 @@ fun AdWatchFrontCard(
                             )
                             Text(
                                 text = when {
-                                    isAdFree -> "No banner, no pop-up ads"
+                                    isAdFree -> "No pop-up ads while the timer runs"
                                     isPreview -> String.format(
                                         Locale.US,
                                         "%02d:%02d left • then watch an ad",
                                         previewRemainingSeconds / 60L,
                                         previewRemainingSeconds % 60L
                                     )
-                                    else -> "Watch 1 short ad • no ads for 30 min"
+                                    else -> "Watch 1 short ad • no pop-up ads for 30 min"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isAdFree) ConnectedGreen else TextSecondary

@@ -417,7 +417,7 @@ fun SettingsScreen(
                 )
 
                 Text(
-                    text = "AD-FREE BREAKS (ADMOB)",
+                    text = "POP-UP AD BREAKS (ADMOB)",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted
                 )
@@ -444,9 +444,9 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (uiState.isAdFreeActive) {
-                                        "30-Min Ad-Free Break Active"
+                                        "30-Min Pop-up Ad Break Active"
                                     } else {
-                                        "Pause Banner & Auto Ads"
+                                        "Pause Pop-up Ads"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = TextPrimary
@@ -457,7 +457,7 @@ fun SettingsScreen(
                                         val secs = uiState.adFreeRemainingSeconds % 60L
                                         String.format(Locale.US, "Time left: %02d:%02d", mins, secs)
                                     } else {
-                                        "Watch one short rewarded video to get 30 minutes ad-free."
+                                        "Watch one short rewarded video to stop pop-up ads for 30 minutes."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (uiState.isAdFreeActive) ConnectedGreen else TextSecondary
@@ -486,7 +486,7 @@ fun SettingsScreen(
                                     contentColor = Color.White
                                 )
                             ) {
-                                Text("Watch Rewarded Ad (30 min Ad-Free)")
+                                Text("Watch Rewarded Ad (30 min no pop-ups)")
                             }
                         }
                     }

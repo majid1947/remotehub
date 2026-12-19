@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import com.example.data.ads.AdMobConfig
 import com.example.ui.components.openPlayStorePage
 import com.example.ui.components.RatePromptDialog
 import com.example.ui.components.OnboardingGuideDialog
@@ -235,7 +236,7 @@ fun RemoteScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AdMobBannerBar(
-                    isAdFreeActive = uiState.isAdFreeActive,
+                    isAdFreeActive = uiState.isAdFreeActive && AdMobConfig.HIDE_BANNER_WHEN_AD_FREE,
                     isSdkReady = isSdkReady,
                     modifier = Modifier
                         .widthIn(max = 560.dp)
@@ -268,7 +269,7 @@ fun RemoteScreen(
                     connectionStatus = uiState.connectionStatus,
                     onChooseTvClick = { showDevicePicker = true },
                     onSettingsClick = onNavigateToSettings,
-                    adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
+                    adFreeRemainingSeconds = if (AdMobConfig.HIDE_WATCH_CARD_WHEN_AD_FREE) uiState.adFreeRemainingSeconds else 0L,
                     onAdFreeClick = { showAdFreeDialog = true },
                     onDisconnectClick = { viewModel.disconnectTv() }
                 )
@@ -287,7 +288,7 @@ fun RemoteScreen(
 
                 // After a rewarded ad the big card disappears; a small timer circle in the
                 // top bar shows the remaining ad-free time instead.
-                if (!uiState.isAdFreeActive) {
+                if (!uiState.isAdFreeActive || !AdMobConfig.HIDE_WATCH_CARD_WHEN_AD_FREE) {
                     AdWatchFrontCard(
                         adFreeRemainingSeconds = uiState.adFreeRemainingSeconds,
                         previewRemainingSeconds = uiState.previewRemainingSeconds,
@@ -419,12 +420,12 @@ fun RemoteScreen(
         AlertDialog(
             onDismissRequest = { showAdFreeDialog = false },
             containerColor = SurfaceCard,
-            title = { Text("Ad-free mode", color = TextPrimary) },
+            title = { Text("Pop-up ads off", color = TextPrimary) },
             text = {
                 Text(
                     String.format(
                         java.util.Locale.US,
-                        "%d:%02d left. No banner and all controls unlocked.%s",
+                        "%d:%02d left. No pop-up ads until the timer ends.%s",
                         remaining / 60L,
                         remaining % 60L,
                         if (canExtend) "" else " You have reached the maximum of 2 hours."
@@ -458,7 +459,7 @@ fun RemoteScreen(
             text = {
                 Text(
                     "Up, Down, Left, Right, OK, Back, Home, Input, Type and Apps need a short ad. " +
-                        "Watch one to unlock everything for 30 minutes and hide the banner. " +
+                        "Watch one to unlock everything for 30 minutes and stop pop-up ads. " +
                         "Power, Volume, Channel and 123 always stay free.",
                     color = TextSecondary
                 )

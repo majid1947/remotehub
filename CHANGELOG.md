@@ -48,3 +48,5 @@ Note: this build was assembled without an Android SDK, so run the GitHub Actions
 **New name and icon**
 - The app is now called **Remotio** (Play Store title: "Remotio: TV Remote & Cast"). The package ID (`com.majid.tvremotehub`) is unchanged so Play Store updates keep working.
 - New icon showing a TV screen with cast waves and a remote together.
+
+- Rewarded ad: for 30 minutes the pop-up (interstitial) ads stop and the "Watch ad" card is hidden (a timer circle shows the time left). The banner ad always stays visible (switches in `AdMobConfig`).

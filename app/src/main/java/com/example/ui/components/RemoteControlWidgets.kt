@@ -484,13 +484,6 @@ fun QuickActionRow(
             onClick = { onKeyPress(RemoteKey.BACK) }
         )
         RoundRemoteButton(
-            icon = Icons.Outlined.Input,
-            label = stringResource(R.string.input),
-            contentDescription = stringResource(R.string.cd_input),
-            testTag = "btn_input",
-            onClick = { onKeyPress(RemoteKey.INPUT) }
-        )
-        RoundRemoteButton(
             icon = Icons.Rounded.Mic,
             label = "Voice",
             contentDescription = "Voice command",

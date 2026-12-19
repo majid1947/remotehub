@@ -51,6 +51,11 @@ object AdMobConfig {
     const val INTERSTITIAL_MIN_GAP_MS = 2 * 60 * 1000L // and never twice within 2 minutes
     const val INTERSTITIAL_START_GRACE_MS = 60 * 1000L // none during the first minute of a session
 
+    // After a rewarded ad (30 minutes): pop-up (interstitial) ads stop and the "Watch ad" card is hidden
+    // (a small timer circle shows the time left). The banner ad stays visible.
+    const val HIDE_BANNER_WHEN_AD_FREE = false
+    const val HIDE_WATCH_CARD_WHEN_AD_FREE = true
+
     const val AD_FREE_DURATION_MS = 30 * 60 * 1000L // one rewarded ad = 30 minutes
     const val MAX_AD_FREE_MS = 2 * 60 * 60 * 1000L // breaks can be stacked up to 2 hours
 
