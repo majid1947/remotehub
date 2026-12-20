@@ -118,6 +118,7 @@ private fun TvRemoteAppNav(appContainer: AppContainer) {
                     RemoteScreen(
                         viewModel = remoteViewModel,
                         onNavigateToSettings = {
+                            remoteViewModel.onRemoteScreenLeft()
                             navController.navigate(Routes.SETTINGS)
                         }
                     )

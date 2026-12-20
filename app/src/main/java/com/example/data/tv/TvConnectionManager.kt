@@ -709,7 +709,22 @@ class TvConnectionManager(
             runCatching { session.close() }
             atvSession = null
         }
-        return CommandDispatchResult.Failed("Connection to the TV was lost. Tap Reconnect.")
+
+        // Some Android TV firmware (notably on budget/Xiaomi boxes) doesn't support the
+        // Remote-protocol app-link launch even though basic key presses work fine. Chromecast
+        // built-in TVs still almost always answer the older, more universal DIAL protocol on
+        // port 8008, so try that before giving up on an app-launch key.
+        if (appLink != null) {
+            val dialResult = sendDialOrLanKey(device, key)
+            if (dialResult is CommandDispatchResult.Sent) return dialResult
+        }
+        return CommandDispatchResult.Failed(
+            if (appLink != null) {
+                "${device.name} didn't open the app. This TV may not support launching apps remotely."
+            } else {
+                "Connection to the TV was lost. Tap Reconnect."
+            }
+        )
     }
 
     // ------------------------------------------------------------------------------------------
@@ -850,14 +865,26 @@ class TvConnectionManager(
         }
 
         if (dialApp != null) {
-            val ok = runCatching {
+            // This is specifically an app-launch key: report exactly what DIAL said rather than
+            // falling through to a generic "reachable" check, which used to wrongly report
+            // success even when the app never actually opened.
+            val outcome = runCatching {
                 val req = Request.Builder()
                     .url("http://${device.ipAddress}:8008/apps/$dialApp")
                     .post(ByteArray(0).toRequestBody(null))
                     .build()
-                plainClient.newCall(req).execute().use { it.isSuccessful || it.code == 201 }
-            }.getOrDefault(false)
-            if (ok) return CommandDispatchResult.Sent
+                plainClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful || resp.code == 201) null else "HTTP ${resp.code}"
+                }
+            }.getOrElse { err -> err.message ?: err.javaClass.simpleName }
+
+            return if (outcome == null) {
+                CommandDispatchResult.Sent
+            } else {
+                CommandDispatchResult.Failed(
+                    "${device.name} didn't open $dialApp ($outcome). This TV may not expose DIAL app launching."
+                )
+            }
         }
 
         // Verify LAN socket reachability before confirming

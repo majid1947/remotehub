@@ -318,14 +318,12 @@ fun RemoteScreen(
                     onOpenKeyboard = {
                         if (toolsUnlocked) {
                             showKeyboardSheet = true
-                            viewModel.registerAdAction()
                         } else showUnlockDialog = true
                     },
                     onOpenNumpad = { showNumpadSheet = true },
                     onOpenApps = {
                         if (toolsUnlocked) {
                             showAppsSheet = true
-                            viewModel.registerAdAction()
                         } else showUnlockDialog = true
                     },
                     toolsLocked = !toolsUnlocked
@@ -348,6 +346,15 @@ fun RemoteScreen(
             onLater = viewModel::dismissRatingPrompt
         )
     }
+
+    // Natural breaks for pop-up ads: closing the Apps / Type / Cast window, or returning from Settings.
+    var wasSheetOpen by remember { mutableStateOf(false) }
+    val anySheetOpen = showKeyboardSheet || showAppsSheet || showCastSheet
+    LaunchedEffect(anySheetOpen) {
+        if (wasSheetOpen && !anySheetOpen) viewModel.offerInterstitialBreak()
+        wasSheetOpen = anySheetOpen
+    }
+    LaunchedEffect(Unit) { viewModel.onRemoteScreenShown() }
 
     if (isListening) {
         AlertDialog(

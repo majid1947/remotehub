@@ -110,19 +110,47 @@ class RemoteViewModel(
     // ---- Interstitial pacing (ads after the user's own actions, never while ad-free) ----
     private val sessionStartMs = System.currentTimeMillis()
     private var actionsSinceAd = 0
+    private var lastActionMs = 0L
     private var lastInterstitialMs = 0L
     private val _interstitialRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val interstitialRequests: SharedFlow<Unit> = _interstitialRequests.asSharedFlow()
 
     /** Call after a real user action. Asks the screen to show an ad when pacing rules allow it. */
     fun registerAdAction() {
-        if (remainingAdFreeSeconds() > 0L) return // rewarded ad watched: no ads at all
+        if (remainingAdFreeSeconds() > 0L) return // rewarded ad watched: no pop-up ads
         actionsSinceAd++
+        lastActionMs = System.currentTimeMillis()
+    }
+
+    /**
+     * A natural break: the user just closed a window or came back from Settings. A pop-up ad may be shown
+     * here, but only if the user really used the remote since the last ad, is not in the middle of
+     * pressing keys, and enough time has passed. Never while pairing, and never in ad-free time.
+     */
+    fun offerInterstitialBreak() {
+        if (remainingAdFreeSeconds() > 0L) return
+        if (_uiState.value.pairingPrompt != null) return
         val now = System.currentTimeMillis()
-        if (actionsSinceAd < AdMobConfig.INTERSTITIAL_EVERY_N_ACTIONS) return
+        if (actionsSinceAd < AdMobConfig.INTERSTITIAL_MIN_ACTIONS) return
         if (now - sessionStartMs < AdMobConfig.INTERSTITIAL_START_GRACE_MS) return
+        if (now - lastActionMs < AdMobConfig.INTERSTITIAL_QUIET_AFTER_KEY_MS) return
         if (lastInterstitialMs != 0L && now - lastInterstitialMs < AdMobConfig.INTERSTITIAL_MIN_GAP_MS) return
         _interstitialRequests.tryEmit(Unit)
+    }
+
+    private var leftRemoteScreen = false
+
+    /** Called when the user opens Settings. */
+    fun onRemoteScreenLeft() {
+        leftRemoteScreen = true
+    }
+
+    /** Called when the remote screen is shown; coming back from Settings is a natural break. */
+    fun onRemoteScreenShown() {
+        if (leftRemoteScreen) {
+            leftRemoteScreen = false
+            offerInterstitialBreak()
+        }
     }
 
     /** Called only when an interstitial really appeared, so a missing ad does not waste the slot. */
@@ -464,10 +492,20 @@ class RemoteViewModel(
                     }
                 }
                 is CommandDispatchResult.Failed -> {
+                    // A TV that keeps a live session (Android TV / Xiaomi) silently retries and
+                    // reconnects on the next key press by itself, so one rejected key (e.g. a
+                    // keycode this particular TV doesn't support) shouldn't flip the whole UI to
+                    // "Disconnected" while everything else is still working fine.
+                    val staysConnected = activeTv.brand == TvBrand.ANDROID_TV ||
+                        activeTv.brand == TvBrand.XIAOMI_TV
                     _uiState.update {
                         it.copy(
-                            connectionStatus = ConnectionStatus.DISCONNECTED,
-                            statusMessage = res.message
+                            connectionStatus = if (staysConnected) {
+                                ConnectionStatus.CONNECTED
+                            } else {
+                                ConnectionStatus.DISCONNECTED
+                            },
+                            statusMessage = if (staysConnected) it.statusMessage else res.message
                         )
                     }
                     _events.tryEmit(res.message)

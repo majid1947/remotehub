@@ -50,3 +50,5 @@ Note: this build was assembled without an Android SDK, so run the GitHub Actions
 - New icon showing a TV screen with cast waves and a remote together.
 
 - Rewarded ad: for 30 minutes the pop-up (interstitial) ads stop and the "Watch ad" card is hidden (a timer circle shows the time left). The banner ad always stays visible (switches in `AdMobConfig`).
+
+- Pop-up (interstitial) ads now appear only at natural breaks: after closing the Apps / Type / Cast window or coming back from Settings. Never while pressing keys, never at app start/exit, at most once every 2 minutes, and only after at least 3 remote key presses since the last ad.

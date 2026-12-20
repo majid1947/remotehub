@@ -47,7 +47,10 @@ object AdMobConfig {
     const val LOCK_ENABLED = false
 
     // Interstitial (full-screen) ad: only after the user's own actions, never on app start/exit.
-    const val INTERSTITIAL_EVERY_N_ACTIONS = 6        // ad is considered after every 6th action
+    // Pop-up ads appear only at natural breaks (closing the Apps / Type / Cast window, coming back from
+    // Settings) and never in the middle of using the remote.
+    const val INTERSTITIAL_MIN_ACTIONS = 3             // the user must have used the remote at least 3 times since the last ad
+    const val INTERSTITIAL_QUIET_AFTER_KEY_MS = 4_000L // and not pressed any key in the last 4 seconds
     const val INTERSTITIAL_MIN_GAP_MS = 2 * 60 * 1000L // and never twice within 2 minutes
     const val INTERSTITIAL_START_GRACE_MS = 60 * 1000L // none during the first minute of a session
 

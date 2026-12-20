@@ -43,9 +43,7 @@ View your app in AI Studio: https://ai.studio/apps/f8b1ce63-21e4-4e8c-be72-6d712
 
 - **All features are always open** (`AdMobConfig.LOCK_ENABLED = false`). Nothing is locked behind an ad.
 - **Banner** at the bottom while the user is not in ad-free mode.
-- **Interstitial (pop-up) ad** after the user's own actions: after every 6th navigation key / Type / Apps
-  action, at most once every 2 minutes, never in the first minute and never on app start or exit.
-  Tune with `INTERSTITIAL_EVERY_N_ACTIONS`, `INTERSTITIAL_MIN_GAP_MS`, `INTERSTITIAL_START_GRACE_MS`.
+- **Interstitial (pop-up) ad** only at natural breaks: closing the Apps / Type / Cast window or returning from Settings. Rules: >= 3 key presses since the last ad, no key pressed in the last 4 s, >= 2 min between ads, none in the first minute, never at app start/exit. Tune with `INTERSTITIAL_MIN_ACTIONS`, `INTERSTITIAL_QUIET_AFTER_KEY_MS`, `INTERSTITIAL_MIN_GAP_MS`, `INTERSTITIAL_START_GRACE_MS`.
 - **Watch Ad (rewarded, user-started)**: after the ad is fully watched, **all ads (banner + pop-ups)
   are off for 30 minutes**, stackable up to 2 hours. If the ad is not ready, nothing is granted.
 - **Interstitial ad unit id** is set in `AdMobManager.kt` (`REAL_INTERSTITIAL`). Debug builds use Google test ads.
